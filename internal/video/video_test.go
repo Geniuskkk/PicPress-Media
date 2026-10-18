@@ -164,7 +164,9 @@ func TestFileJobsAudioResizeFramesAndSize(t *testing.T) {
 func TestRotationAndHDR(t *testing.T) {
 	path := fixture(t)
 	rotated := filepath.Join(t.TempDir(), "portrait.mp4")
-	generate(t, "-i", path, "-c", "copy", "-metadata:s:v:0", "rotate=90", rotated)
+	// Set the display matrix explicitly: newer FFmpeg builds no longer turn a
+	// rotate metadata tag into a matrix when remuxing.
+	generate(t, "-display_rotation:v:0", "90", "-i", path, "-c", "copy", rotated)
 	m := manager(t)
 	input, err := m.RegisterPath(context.Background(), rotated)
 	if err != nil {

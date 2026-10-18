@@ -14,6 +14,9 @@ let port
 try {
   application = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`], timeout: 30000 })
   const page = await application.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await page.evaluate(() => localStorage.setItem('language', 'zh-CN'))
+  await page.reload()
   await expect(page.getByRole('heading', { name: '图片处理 & 视频压缩' })).toBeVisible()
   assert.ok(page.url().startsWith('file://'), 'Renderer must load from the packaged files')
   port = await page.evaluate(() => window.electronAPI?.apiPort)

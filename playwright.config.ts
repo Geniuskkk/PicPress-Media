@@ -5,6 +5,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: 'http://127.0.0.1:5173',
+    locale: 'zh-CN',
     viewport: { width: 1280, height: 800 },
     launchOptions: process.env.PLAYWRIGHT_CHROME_PATH
       ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : {},

@@ -1,23 +1,123 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
+:root {
+  color-scheme: light;
+  --background: #fafafa;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-foreground: #1d1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1f;
+  --primary: #007aff;
+  --primary-foreground: #ffffff;
+  --secondary: #ededf0;
+  --secondary-foreground: #303035;
+  --muted: #e8e8ed;
+  --muted-foreground: #6e6e78;
+  --accent: #ececf1;
+  --accent-foreground: #1d1d1f;
+  --destructive: #d7383d;
+  --border: #dedee4;
+  --input: #d8d8df;
+  --ring: #007aff;
+  --radius: 0.75rem;
 }
-
-/* Keep resets in the base layer so utilities retain their precedence. */
+html.dark {
+  color-scheme: dark;
+  --background: #171719;
+  --foreground: #f5f5f7;
+  --card: #242427;
+  --card-foreground: #f5f5f7;
+  --popover: #242427;
+  --popover-foreground: #f5f5f7;
+  --primary: #0a84ff;
+  --primary-foreground: #ffffff;
+  --secondary: #323236;
+  --secondary-foreground: #ededf0;
+  --muted: #36363c;
+  --muted-foreground: #a3a3ad;
+  --accent: #303036;
+  --accent-foreground: #f5f5f7;
+  --destructive: #f15b60;
+  --border: #3a3a40;
+  --input: #45454c;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+}
+@theme {
+  --color-gray-50: #f5f5f7;
+  --color-gray-100: #ececf0;
+  --color-gray-200: #dedee4;
+  --color-gray-300: #c8c8d0;
+  --color-gray-400: #90909c;
+  --color-gray-500: #6e6e78;
+  --color-gray-600: #52525d;
+  --color-gray-700: #3a3a40;
+  --color-gray-800: #242427;
+  --color-gray-900: #171719;
+  --color-gray-950: #101012;
+  --color-blue-500: #0a84ff;
+  --color-blue-600: #007aff;
+  --color-blue-700: #0064d1;
+}
 @layer base {
+  * { @apply border-border; }
   html, body, #app { height: 100%; overflow: hidden; }
   body {
-    font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+    @apply bg-background text-foreground;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
   button:not(:disabled), select { cursor: pointer; }
+  button, input, select, a { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 1rem; height: 1rem; flex-shrink: 0; }
+}
+@layer components {
+  select {
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    min-height: 2.25rem;
+    padding: 0.375rem 1.8rem 0.375rem 0.65rem;
+    background-color: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px #00000004;
+  }
+  nav a:not(:first-child) { border-radius: 0.6rem; padding: 0.4rem 0.65rem; }
+  nav a.router-link-exact-active:not(:first-child) { background: var(--secondary); color: var(--foreground); }
+  [data-slot="dialog-content"] { background: var(--card); }
+  [data-slot="slider-thumb"] { cursor: grab; }
+  [data-slot="slider-thumb"]:active { cursor: grabbing; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
 cropper-canvas { width: 100%; height: 100%; }

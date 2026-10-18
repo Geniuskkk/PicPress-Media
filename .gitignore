@@ -74,8 +74,9 @@ coverage/
 .forge-resources/
 *.tsbuildinfo
 
-# ===== Project docs (release notes kept local only) =====
+# ===== Local project docs and agent scratch files =====
 docs/
+.scratch/
 playwright-report/
 test-results/
 *.rpm

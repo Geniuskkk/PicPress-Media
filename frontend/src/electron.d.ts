@@ -1,10 +1,15 @@
-// Type declarations for the contextBridge API exposed by electron/preload/index.ts
-
-interface ElectronAPI {
-  /** The port the Go sidecar is listening on */
-  readonly apiPort: number
-}
-
-declare interface Window {
-  readonly electronAPI?: ElectronAPI
+import type { VideoInput, VideoSaveResult } from '../../shared/video'
+declare global {
+  interface ElectronAPI {
+    readonly apiPort: number
+    readonly apiToken?: string
+    registerVideoFile?: (file: File, requestID: string) => Promise<VideoInput | null>
+    cancelVideoImport?: (requestID: string) => Promise<void>
+    saveVideoResult?: (jobID: string) => Promise<VideoSaveResult>
+    cancelVideoSave?: (jobID: string) => Promise<void>
+    revealVideoResult?: (jobID: string) => Promise<void>
+    setUILocale?: (locale: string) => void
+    setVideoBusy?: (busy: boolean) => void
+  }
+  interface Window { readonly electronAPI?: ElectronAPI }
 }

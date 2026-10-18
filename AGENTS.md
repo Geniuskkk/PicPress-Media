@@ -96,3 +96,17 @@ npm run smoke:electron       # packaged desktop UI/lifecycle test (requires disp
 - These files provide copy-ready GitHub Release body text. The user manually copies them into the Release after publishing; do not automatically publish or overwrite release descriptions unless explicitly requested.
 - Update the release-notes index for each release. Keep version-specific details out of the root README.
 - Do not commit `build/ICON-DESIGN.md`; this design note was intentionally removed.
+
+## Agent skills
+
+### Issue tracker
+
+任务和规格使用本地 Markdown，保存在 `.scratch/`。参见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用五个默认分诊状态。参见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+使用单上下文布局：根目录 `GLOSSARY.md` 和 `docs/adr/`。参见 `docs/agents/domain.md`。

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, nativeImage, Menu } from 'electron'
 import { join, resolve } from 'path'
-import { startSidecar, waitForReady, killSidecar } from './sidecar'
+import { startSidecar, waitForReady, killSidecar, apiToken } from './sidecar'
+import { installVideoBridge, confirmVideoQuit, cancelVideoIO } from './video'
 import squirrelStartup from 'electron-squirrel-startup'
 
 // In dev:  __dirname = <project>/.vite/build  → root = ../..
@@ -40,7 +41,7 @@ function createWindow(): void {
     webPreferences: {
       // Pass apiPort as a CLI argument so the preload script can read it
       // synchronously without any IPC round-trip.
-      additionalArguments: [`--api-port=${apiPort}`],
+      additionalArguments: [`--api-port=${apiPort}`, `--api-token=${apiToken}`],
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -67,9 +68,10 @@ function createWindow(): void {
   // The app stays alive in the Dock. Cmd+Q (or File → Quit) sets isQuitting=true
   // first via 'before-quit', so that path actually destroys the window.
   mainWindow.on('close', (e) => {
-    if (process.platform === 'darwin' && !isQuitting) {
+    if (!isQuitting) {
       e.preventDefault()
-      mainWindow?.hide()
+      if (process.platform === 'darwin') mainWindow?.hide()
+      else app.quit()
     }
   })
 }
@@ -95,13 +97,15 @@ async function bootstrap(): Promise<void> {
     return
   }
 
+  installVideoBridge(() => mainWindow, () => apiPort)
   createWindow()
 }
 
 // Squirrel invokes the executable during installation and removal.
 // Exit before starting the sidecar or creating a window for these events.
-if (squirrelStartup) app.quit()
+if (squirrelStartup || !app.requestSingleInstanceLock()) app.quit()
 else app.whenReady().then(bootstrap)
+app.on('second-instance', () => { mainWindow?.show(); mainWindow?.focus() })
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
@@ -117,8 +121,16 @@ app.on('activate', () => {
 })
 
 // Set the flag before any window's 'close' handler fires
-app.on('before-quit', () => {
-  isQuitting = true
+let checkingQuit = false
+app.on('before-quit', (event) => {
+  if (isQuitting || !apiPort) { isQuitting = true; return }
+  event.preventDefault()
+  if (checkingQuit) return
+  checkingQuit = true
+  void confirmVideoQuit(mainWindow).then(quit => {
+    checkingQuit = false
+    if (quit) { isQuitting = true; app.quit() }
+  }).catch(() => { checkingQuit = false })
 })
 
 // Kill the Go sidecar when Electron is about to exit.
@@ -126,7 +138,7 @@ app.on('before-quit', () => {
 // while killSidecar() runs, then exit explicitly when done.
 app.on('will-quit', (event) => {
   event.preventDefault()
-  killSidecar()
+  cancelVideoIO().then(() => killSidecar())
     .catch((err) => console.error('[sidecar] kill error:', err))
     .finally(() => app.exit(0))
 })

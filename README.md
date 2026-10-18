@@ -36,11 +36,12 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 |------|------|
 | 📐 单图处理 | 自由裁剪 / 比例锁定（1:1 · 4:3 · 16:9 · 9:16）/ 自定义像素尺寸 |
 | 📦 批量图片 | 多图上传，统一压缩参数后批量导出 ZIP |
-| 🗜 图片压缩 | 质量滑块 + 目标体积（KB）控制，自动降低质量以满足大小限制 |
-| 🎬 单视频压缩 | 单个视频文件压缩，支持 MP4 / WebM 输出 |
+| 📉 图片压缩 | 质量滑块 + 目标体积（KB）控制，自动降低质量以满足大小限制 |
+| 🎬 单视频压缩 | 单文件最大 10 GB；质量、目标体积、视频码率三种模式；支持分辨率、帧率、音轨及 MP4 / WebM 输出 |
 | 🔄 格式转换 | 图片支持 JPG · PNG · WebP · AVIF |
 | ↻ 旋转 / 翻转 | 单图支持顺 / 逆时针 90° 旋转、水平 / 垂直翻转；裁剪与变换由前端按原图分辨率导出，所见即所得 |
 | 🌙 深色模式 | 深色 / 浅色一键切换，偏好持久化 |
+| 🌐 界面语言 | 中文 / English 即时切换，首次跟随系统语言，记住手动选择 |
 | 📦 ffmpeg 内置 | 安装包内已包含 ffmpeg，无需系统单独安装 |
 
 ### 下载 / Download
@@ -55,6 +56,8 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 
 ### 快速开始
 
+点击窗口右上角的 **English / 中文** 切换界面语言。语言和深浅色偏好会保存在本机。
+
 **macOS：** 打开 `.dmg`，将应用拖入 `Applications` 文件夹，双击启动即可。
 
 > 首次打开若提示「无法验证开发者」，请前往「系统设置 → 隐私与安全性」点击「仍要打开」。
@@ -63,6 +66,20 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 **Windows：** 运行 `Setup.exe`，安装完成后从开始菜单启动。旧 NSIS 安装请先卸载，Squirrel 不会接管旧安装目录。
 
 **Linux：** Ubuntu/Debian 使用 `sudo apt install ./picpress-media*.deb`，Fedora 使用 `sudo dnf install ./picpress-media*.rpm`，包管理器会安装 libvips 等运行依赖。
+
+### 视频使用
+
+选择或拖入单个视频（最大 10 GB，1 GB = 1,000,000,000 字节），等待读取源信息后调整参数：
+
+- **质量模式**：默认均衡质量，也可选择较小体积、更清晰或调整滑块。
+- **目标体积模式**：按 MB 设置上限；编码后校验实际大小，最多再尝试两次。仍未达到时会明确提示，结果仍可保存；不会自动降低分辨率或帧率。
+- **码率模式**：设置 0.1–100 Mbps 的视频平均码率，预计体积包含所选音频码率，实际大小可能不同。
+- **画面与音频**：保留原始尺寸或按比例缩小至预设/自定义尺寸；保留原始帧率或降至 24/25/30/50/60 fps；保留一条音轨或静音，音频码率可自动选择或手动设置。
+- **输出**：MP4 使用 H.264/AAC，WebM 使用 VP9/Opus；支持快速、标准和较慢编码。常见 PQ/HLG HDR 会转换为 SDR；不支持的 HDR（包括 Dolby Vision）会阻止处理并提示。
+
+压缩时可以切换应用页面，或最小化/隐藏窗口；进度、参数及结果保留在当前会话。保存时使用系统对话框，可取消；重新处理失败或取消时保留上一份成功结果。字幕和未选音轨不会保留。部分源格式无法预览时仍可尝试压缩。
+
+桌面端直接读取本地文件，预览与保存均采用流式文件访问。退出后不恢复未完成任务，请先保存需要保留的结果。
 
 ### 技术架构
 
@@ -75,10 +92,10 @@ Electron 主进程
 Go sidecar（HTTP API）
   ├── /api/process    — 单张图片处理（bimg/libvips）
   ├── /api/batch      — 批量图片处理
-  └── /api/video/process — 视频压缩（bundled ffmpeg）
+  └── /api/video/*    — 视频信息、异步任务、进度和流式预览/导出（bundled ffmpeg）
 ```
 
-- **macOS 窗口行为**：点击红叉仅隐藏窗口，程序保留在 Dock；点击 Dock 图标恢复；`Cmd+Q` 正常退出并关闭后端进程。
+- **macOS 窗口行为**：点击红叉仅隐藏窗口，程序保留在 Dock，视频任务继续；点击 Dock 图标恢复。`Cmd+Q` 时如有视频任务，会询问继续处理或取消任务并退出。退出后临时结果会清理，已保存文件保留。
 
 ### REST API
 
@@ -125,23 +142,32 @@ Content-Type: multipart/form-data
 参数同单张图片处理，`files` 字段可传多个文件，返回 `application/zip`。
 每个文件最大 50 MB，单次最多 100 个文件；失败文件会记录在 ZIP 内的 `_errors.txt` 中。
 
-#### 压缩单个视频
+#### 视频任务 API
 
-```http
-POST /api/video/process
-Content-Type: multipart/form-data
+桌面端的视频 API 要求会话 Bearer token；脚本集成可独立运行 `go run .`（默认不设置 token），或自行配置 `PIC_PRESS_API_TOKEN`。受控本地路径注册仅供 Electron 主进程使用，不对第三方开放。
+
+1. `POST /api/video/inputs`：以 multipart 的 `file` 字段流式导入，返回 `id`、源信息和预览地址。
+2. `POST /api/video/jobs`：提交下面的 JSON，返回任务 ID。
+3. `GET /api/video/jobs/{id}`：读取状态、阶段、进度、尝试次数及结果；`POST /api/video/jobs/{id}/cancel` 取消。
+4. `GET /api/video/jobs/{id}/file`：流式下载成功结果。预览地址支持 HTTP Range。
+5. `DELETE /api/video/jobs/{id}`，再 `DELETE /api/video/inputs/{id}`：释放文件和会话引用。
+
+```json
+{
+  "inputId": "<id from inputs>",
+  "params": {
+    "mode": "quality", "format": "mp4", "quality": 72,
+    "maxSizeMB": 20, "bitrateMbps": 2,
+    "width": 0, "height": 0, "fps": 0,
+    "speed": "standard", "mute": false,
+    "audioBitrateK": 0, "audioTrack": -1
+  }
+}
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `file` | File | 视频文件，必填 |
-| `format` | string | 输出格式：`mp4` / `webm` |
-| `quality` | int | 质量 1-100，仅在未设置目标体积时生效 |
-| `max_size_mb` | int | 目标体积上限（MB，0=不限）|
+`mode` 为 `quality` / `size` / `bitrate`；`width`、`height` 同为 0 表示保持原尺寸，否则作为保持比例、不放大的边界；`fps: 0` 保留源帧率；`audioBitrateK: 0` 自动选择音频码率，`audioTrack: -1` 选择默认音轨（无默认时用第一条）。输出结果的 `metTarget` 表明实际大小是否满足目标，不能仅凭任务成功判断体积达标。
 
-- 设置 `max_size_mb` 后，服务端会根据视频时长估算目标码率
-- MP4 输出使用 H.264 + AAC
-- WebM 输出使用 VP9 + Opus
+旧版 `POST /api/video/process` 继续接受 multipart 的 `file`、`format`、`quality`、`max_size_mb` 并流式返回文件。`max_size_mb` 可为小数，单位为十进制 MB；目标不保证一定可达，需严格检查时使用任务 API。
 
 ### 从源码构建
 
@@ -193,6 +219,7 @@ npm test
 npm run make
 npm run smoke:package
 npm run smoke:electron
+npm run smoke:video # 真实视频任务、保存取消、10 GB 边界及退出清理
 ```
 
 `package` 输出应用目录，`make` 输出 `out/make/` 下的安装包。独立浏览器开发可使用 `go run .` 和 `npm run dev:web`。
@@ -227,11 +254,12 @@ For version-specific changes, see [Release notes](release-notes/README.md).
 |---------|-------------|
 | 📐 Single Image | Free crop, aspect ratio lock, custom output size |
 | 📦 Batch Images | Compress multiple images with shared settings, download as ZIP |
-| 🗜 Image Compression | Quality slider plus target size in KB |
-| 🎬 Single Video Compression | Compress one video and export as MP4 or WebM |
+| 📉 Image Compression | Quality slider plus target size in KB |
+| 🎬 Single Video Compression | Up to 10 GB per file; quality, target size or video bitrate modes, resolution, frame rate, audio tracks, and MP4 / WebM output |
 | 🔄 Format Convert | JPG / PNG / WebP / AVIF for images |
 | ↻ Rotate / Flip | 90° clockwise/counter-clockwise rotation plus horizontal/vertical flip; crop and transforms are exported by the frontend at source resolution for WYSIWYG results |
 | 🌙 Dark Mode | Toggle dark and light theme with persisted preference |
+| 🌐 Interface Language | Switch instantly between Chinese and English; follows the system language initially and remembers your choice |
 | 📦 Bundled ffmpeg | ffmpeg is included in the installer — no separate install needed |
 
 ### Download
@@ -246,6 +274,8 @@ Get the latest build from [Releases](https://github.com/Geniuskkk/PicPress-Media
 
 ### Quick Start
 
+Use **English / 中文** in the top-right corner to change the interface language. Language and appearance preferences are saved locally.
+
 **macOS:** Open the `.dmg`, drag the app to `Applications`, and double-click to launch.
 
 > If macOS shows "unidentified developer", go to **System Settings → Privacy & Security** and click **Open Anyway**.
@@ -253,6 +283,20 @@ Get the latest build from [Releases](https://github.com/Geniuskkk/PicPress-Media
 **Windows:** Run `Setup.exe`. Uninstall an older NSIS installation first; Squirrel uses its own installation directory.
 
 **Linux:** Install the DEB with `sudo apt install ./picpress-media*.deb`, or the RPM on Fedora with `sudo dnf install ./picpress-media*.rpm`. The package manager installs libvips and other runtime dependencies.
+
+### Using Video Compression
+
+Choose or drop one video up to 10 GB (1 GB = 1,000,000,000 bytes), then adjust the settings after its metadata loads:
+
+- **Quality**: use the balanced default, smaller/clearer presets, or the quality slider.
+- **Target size**: enter a limit in decimal MB. Actual output size is checked, with up to two additional attempts. An unmet target is clearly marked and remains savable; resolution and frame rate are never reduced automatically.
+- **Video bitrate**: set an average video bitrate from 0.1–100 Mbps. The estimate includes audio; actual file size may vary.
+- **Picture and audio**: keep the source dimensions or downscale proportionally to a preset/custom size; keep the original frame rate or reduce it to 24/25/30/50/60 fps; retain one audio track or mute it, with automatic or manual audio bitrate.
+- **Output**: MP4 uses H.264/AAC and WebM uses VP9/Opus. Choose fast, standard or slow encoding. Common PQ/HLG HDR is converted to SDR; unsupported HDR, including Dolby Vision, blocks processing with an explanation.
+
+Tasks continue while navigating within the app or minimizing/hiding its window. Progress, settings and results remain available during the session. Export uses the system save dialog and can be canceled. Failed or canceled reruns preserve the previous successful result. Subtitles and unselected audio tracks are dropped. An unavailable source preview does not prevent compression.
+
+The desktop app reads local files directly and streams previews and saved output. Tasks do not resume after quitting; save any results you want to keep first.
 
 ### Architecture
 
@@ -265,10 +309,10 @@ Electron main process
 Go sidecar (HTTP API)
   ├── /api/process          — Single image processing (bimg/libvips)
   ├── /api/batch            — Batch image processing
-  └── /api/video/process    — Video compression (bundled ffmpeg)
+  └── /api/video/*          — Video inputs, async jobs, progress, streamed preview/export (bundled ffmpeg)
 ```
 
-- **macOS window behaviour**: Clicking ✕ hides the window; the app stays in the Dock. Click the Dock icon to restore. `Cmd+Q` quits the app and terminates the Go sidecar.
+- **macOS window behaviour**: Clicking ✕ hides the window while video tasks continue. Click the Dock icon to restore. With an active video task, `Cmd+Q` asks whether to keep working or cancel and quit. Quitting clears temporary results and preserves saved files.
 
 ### REST API
 
@@ -308,22 +352,19 @@ Content-Type: multipart/form-data
 
 Send multiple files in the `files` field. Response is a ZIP archive.
 
-#### Compress a Single Video
+#### Video Job API
 
-```http
-POST /api/video/process
-Content-Type: multipart/form-data
-```
+The desktop video API requires its session Bearer token. For scripts, run `go run .` independently (no token by default), or configure `PIC_PRESS_API_TOKEN`. Local-path registration is reserved for the Electron main process.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `file` | File | Video file, required |
-| `format` | string | `mp4` or `webm` |
-| `quality` | int | Quality 1–100 (ignored when `max_size_mb` > 0) |
-| `max_size_mb` | int | Target size limit in MB |
+1. `POST /api/video/inputs`: stream multipart field `file`; receive an input ID, metadata and a preview URL.
+2. `POST /api/video/jobs`: submit `{ "inputId": "<id>", "params": ... }` using the complete parameter example in the Chinese API section above.
+3. `GET /api/video/jobs/{id}`: read state, stage, progress, attempts and result. `POST /api/video/jobs/{id}/cancel` cancels a task.
+4. `GET /api/video/jobs/{id}/file`: stream the finished file. Preview URLs support HTTP Range.
+5. `DELETE /api/video/jobs/{id}`, then `DELETE /api/video/inputs/{id}`: release session files and references.
 
-- MP4: H.264 + AAC
-- WebM: VP9 + Opus
+Modes are `quality`, `size`, and `bitrate`. A zero width/height pair keeps source dimensions; other dimensions define a proportional downscale bounding box. `fps: 0` keeps the source frame rate. `audioBitrateK: 0` selects audio bitrate automatically. `audioTrack: -1` selects the default track, falling back to the first. Check result `metTarget` to verify the actual size limit rather than relying on successful task completion.
+
+The legacy `POST /api/video/process` still accepts multipart `file`, `format`, `quality`, and `max_size_mb`, and streams the output. `max_size_mb` accepts decimal MB. Targets may be unattainable; use the job API when you need an explicit size verification result.
 
 ### Build from Source
 
@@ -355,6 +396,10 @@ npm run dist:linux  # DEB + RPM
 ```
 
 > macOS and Windows packages must be built on their respective OS due to CGO (libvips). The current CI release publishes an Apple Silicon arm64 macOS build, and Intel Macs require a separate x64 build on an Intel runner. macOS release builds also need `dylibbundler` to bundle libvips dylibs into the app. CI uses GitHub Actions with separate jobs per platform.
+
+### Video Validation
+
+Run `go test ./internal/video` for real FFmpeg encoding, HDR, rotation, cancellation and HTTP coverage; `npm test` for renderer regressions; and `npm run smoke:video` after `npm run build:go` for native Electron file loading, encoding, streamed save/cancel, the 10 GB boundary and quit cleanup. The native smoke test requires a graphical desktop.
 
 ### App icons
 

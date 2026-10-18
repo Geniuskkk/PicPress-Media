@@ -14,7 +14,12 @@
     "allowJs": true,
     "types": [
       "node"
-    ]
+    ],
+    "paths": {
+      "@/*": [
+        "./frontend/src/*"
+      ]
+    }
   },
   "include": [
     "electron/**/*.ts",

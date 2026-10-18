@@ -1,10 +1,14 @@
 import { app } from 'electron'
+import { randomBytes } from 'node:crypto'
 import { spawn, ChildProcess } from 'child_process'
 import { join } from 'path'
 import { createServer } from 'net'
 import { existsSync, chmodSync } from 'fs'
 import ffmpegPath from 'ffmpeg-static'
 import ffprobe from 'ffprobe-static'
+
+export const apiToken = randomBytes(32).toString('hex')
+export const controlToken = randomBytes(32).toString('hex')
 
 let sidecarProcess: ChildProcess | null = null
 let sidecarStartupError: Error | null = null
@@ -126,6 +130,10 @@ export async function startSidecar(): Promise<number> {
   const spawnEnv: Record<string, string | undefined> = {
     ...process.env,
     PORT: String(port),
+    PIC_PRESS_API_TOKEN: apiToken,
+    PIC_PRESS_CONTROL_TOKEN: controlToken,
+    PIC_PRESS_VIDEO_DIR: join(app.getPath('userData'), 'video-work'),
+    PIC_PRESS_UI_ORIGINS: MAIN_WINDOW_VITE_DEV_SERVER_URL ? new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin : 'null',
     FFMPEG_PATH: ffmpegPath,
     FFPROBE_PATH: ffprobePath,
   }

@@ -2,20 +2,20 @@
   <div class="flex flex-col h-[calc(100vh-61px)]">
     <!-- Toolbar -->
     <div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-      <RouterLink to="/" class="flex items-center gap-1 text-sm text-gray-500 hover:text-blue-600 dark:hover:text-blue-400">
+      <RouterLink to="/" class="flex items-center gap-1 text-sm text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-        返回
+        {{ t('common.back') }}
       </RouterLink>
       <div class="flex items-center gap-2">
-        <span v-if="originalSize" class="text-xs text-gray-400">
-          原图: {{ formatSize(originalSize) }}
-          <template v-if="processedSize"> → 处理后: <span class="text-green-600 dark:text-green-400 font-medium">{{ formatSize(processedSize) }}</span></template>
+        <span v-if="originalSize" class="text-xs text-muted-foreground">
+          {{ t('common.original') }} {{ formatSize(originalSize) }}
+          <template v-if="processedSize"> → {{ t('common.processed') }} <span class="text-green-600 dark:text-green-400 font-medium">{{ formatSize(processedSize) }}</span></template>
         </span>
-        <button
+        <Button size="sm" variant="default"
           @click="download"
           :disabled="!processedBlob && !store.currentFile"
-          class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-sm rounded-lg transition-colors"
-        >下载</button>
+          class="text-sm"
+        >{{ t('common.download') }}</Button>
       </div>
     </div>
 
@@ -28,7 +28,7 @@
       </div>
 
       <!-- Panel -->
-      <div class="w-72 shrink-0 border-l border-gray-200 dark:border-gray-700 overflow-y-auto bg-white dark:bg-gray-900">
+      <div class="w-72 shrink-0 border-l border-gray-200 dark:border-gray-700 overflow-y-auto bg-background">
         <div class="p-4 space-y-5">
           <!-- 裁剪 -->
           <section>
@@ -36,24 +36,22 @@
               <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
                 <Crop class="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>裁剪比例</span>
+              <span>{{ t('editor.cropRatio') }}</span>
             </h3>
             <div class="flex flex-wrap gap-1.5">
-              <button v-for="r in ratios" :key="r.label" @click="setRatio(r.value)"
-                class="px-2.5 py-1 text-xs rounded border transition-colors"
-                :class="currentRatio === r.value
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'border-gray-300 dark:border-gray-600 hover:border-blue-400'"
-              >{{ r.label }}</button>
+              <Button size="sm" v-for="r in ratios" :key="r.label" @click="setRatio(r.value)"
+                class="text-xs"
+                :variant="currentRatio === r.value ? 'default' : 'outline'"
+              >{{ r.label }}</Button>
             </div>
             <div class="mt-2">
-              <label class="text-xs text-gray-500 dark:text-gray-400">常用尺寸</label>
+              <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.photoSize') }}</label>
               <select
                 v-model="selectedSizePresetId"
                 @change="applySizePreset(selectedSizePresetId)"
-                class="mt-0.5 w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 focus:outline-hidden focus:border-blue-500"
+                class="mt-0.5 w-full text-sm"
               >
-                <option value="">自定义</option>
+                <option value="">{{ t('common.custom') }}</option>
                 <option v-for="preset in photoSizePresets" :key="preset.id" :value="preset.id">
                   {{ formatPhotoSizeLabel(preset) }}
                 </option>
@@ -61,12 +59,12 @@
             </div>
             <div class="mt-2 flex gap-2">
               <div class="flex-1">
-                <label class="text-xs text-gray-500 dark:text-gray-400">宽 (px)</label>
-                <input v-model.number="outputWidth" @change="applyCustomSize('width')" aria-label="宽 (px)" type="number" min="1" class="mt-0.5 w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 focus:outline-hidden focus:border-blue-500" />
+                <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.width') }}</label>
+                <Input v-model="outputWidth" @change="applyCustomSize('width')" :aria-label="t('common.width')" type="number" min="1" class="mt-0.5 w-full" />
               </div>
               <div class="flex-1">
-                <label class="text-xs text-gray-500 dark:text-gray-400">高 (px)</label>
-                <input v-model.number="outputHeight" @change="applyCustomSize('height')" aria-label="高 (px)" type="number" min="1" class="mt-0.5 w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 focus:outline-hidden focus:border-blue-500" />
+                <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.height') }}</label>
+                <Input v-model="outputHeight" @change="applyCustomSize('height')" :aria-label="t('common.height')" type="number" min="1" class="mt-0.5 w-full" />
               </div>
             </div>
           </section>
@@ -77,15 +75,15 @@
               <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
                 <RotateCw class="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>旋转 / 翻转</span>
+              <span>{{ t('editor.transform') }}</span>
             </h3>
             <div class="flex gap-2">
-              <button @click="rotate(-90)" class="flex-1 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded hover:border-blue-400 transition-colors">↺ 逆时针</button>
-              <button @click="rotate(90)"  class="flex-1 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded hover:border-blue-400 transition-colors">↻ 顺时针</button>
+              <Button size="sm" variant="outline" @click="rotate(-90)" class="flex-1 text-xs">{{ t('editor.counterclockwise') }}</Button>
+              <Button size="sm" variant="outline" @click="rotate(90)"  class="flex-1 text-xs">{{ t('editor.clockwise') }}</Button>
             </div>
             <div class="flex gap-2 mt-1.5">
-              <button @click="flip('h')" class="flex-1 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded hover:border-blue-400 transition-colors">↔ 水平</button>
-              <button @click="flip('v')" class="flex-1 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded hover:border-blue-400 transition-colors">↕ 垂直</button>
+              <Button size="sm" variant="outline" @click="flip('h')" class="flex-1 text-xs">{{ t('editor.horizontal') }}</Button>
+              <Button size="sm" variant="outline" @click="flip('v')" class="flex-1 text-xs">{{ t('editor.vertical') }}</Button>
             </div>
           </section>
 
@@ -95,12 +93,12 @@
               <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
                 <Minimize2 class="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>压缩设置</span>
+              <span>{{ t('common.compression') }}</span>
             </h3>
-            <label class="text-xs text-gray-500 dark:text-gray-400">目标体积 (KB，0=不限)</label>
-            <input v-model.number="maxSizeKB" type="number" min="0" class="mt-0.5 w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 focus:outline-hidden focus:border-blue-500" />
-            <label class="text-xs text-gray-500 dark:text-gray-400 mt-2 block">质量: {{ quality }}%</label>
-            <input v-model.number="quality" type="range" min="1" max="100" class="w-full mt-0.5" />
+            <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.targetKB') }}</label>
+            <Input v-model="maxSizeKB" type="number" min="0" class="mt-0.5 w-full" />
+            <label class="text-xs text-muted-foreground dark:text-muted-foreground mt-2 block">{{ t('common.quality') }}: {{ quality }}%</label>
+            <QualitySlider v-model="quality" :label="t('common.quality')" />
           </section>
 
           <!-- 格式 -->
@@ -109,20 +107,20 @@
               <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
                 <FileImage class="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>输出格式</span>
+              <span>{{ t('common.outputFormat') }}</span>
             </h3>
             <div class="flex gap-1.5">
-              <button v-for="f in formats" :key="f" @click="format = f"
-                class="flex-1 py-1.5 text-xs rounded border transition-colors uppercase font-medium"
-                :class="format === f ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 dark:border-gray-600 hover:border-blue-400'"
-              >{{ f }}</button>
+              <Button size="sm" v-for="f in formats" :key="f" @click="format = f"
+                class="flex-1 text-xs uppercase"
+                :variant="format === f ? 'default' : 'outline'"
+              >{{ f }}</Button>
             </div>
           </section>
 
-          <p v-if="errorMessage" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ errorMessage }}</p>
-          <button @click="process" :disabled="processing || !cropperReady" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-lg font-medium transition-colors">
-            {{ processing ? '处理中...' : '立即处理' }}
-          </button>
+          <p v-if="errorMessage" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ t(errorMessage) }}</p>
+          <Button size="sm" variant="default" @click="process" :disabled="processing || !cropperReady" class="w-full">
+            {{ processing ? t('common.processing') : t('editor.process') }}
+          </Button>
         </div>
       </div>
     </div>
@@ -130,7 +128,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Button } from '@/components/ui/button'
+import QualitySlider from '@/components/QualitySlider.vue'
+import { Input } from '@/components/ui/input'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import Cropper from 'cropperjs'
 import { useImageStore } from '@/stores/imageStore'
@@ -138,6 +140,8 @@ import { processImage } from '@/utils/api'
 import { formatSize } from '@/utils/format'
 import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio, photoSizePresets } from '@/utils/photoSizes'
 import { Crop, FileImage, Minimize2, RotateCw } from '@lucide/vue'
+
+const { t } = useI18n()
 const store = useImageStore()
 const imgEl = ref<HTMLImageElement>()
 const cropperHost = ref<HTMLDivElement>()
@@ -163,14 +167,14 @@ const maxSizeKB = ref(0)
 const format = ref('jpg')
 const formats = ['jpg', 'png', 'webp', 'avif']
 
-const ratios = [
-  { label: '自由', value: undefined },
+const ratios = computed(() => [
+  { label: t('common.free'), value: undefined },
   { label: '1:1', value: 1 },
   { label: '4:3', value: 4 / 3 },
   { label: '16:9', value: 16 / 9 },
   { label: '9:16', value: 9 / 16 },
   { label: '3:4', value: 3 / 4 },
-]
+])
 
 onMounted(() => {
   if (!store.currentFile) return
@@ -261,8 +265,8 @@ async function initCropper() {
       resizing = false
     })
     cropperResizeObserver.observe(canvas)
-  } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '无法加载图片'
+  } catch {
+    errorMessage.value = 'errors.imageLoad'
   }
 }
 
@@ -384,7 +388,7 @@ async function process() {
       height: Math.max(1, Math.round(selection.height / imageScale())),
     })
     const cropped = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('无法导出裁剪区域')), 'image/png')
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error(t('errors.cropExport'))), 'image/png')
     })
     const blob = await processImage({
       file: new File([cropped], 'crop.png', { type: 'image/png' }),
@@ -396,8 +400,8 @@ async function process() {
     })
     processedBlob.value = blob
     processedSize.value = blob.size
-  } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '处理失败，请重试'
+  } catch {
+    errorMessage.value = 'errors.imageProcess'
   } finally {
     processing.value = false
   }

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { readLayout, writePreference, type BatchLayout, type ImageSource } from '@/utils/batchFiles'
 
 interface Preset {
   ratio?: number
@@ -11,25 +12,37 @@ interface Preset {
 export const useImageStore = defineStore('image', () => {
   const currentFile = ref<File | null>(null)
   const currentVideoFile = ref<File | null>(null)
-  const batchFiles = ref<File[]>([])
+  const batchSources = ref<ImageSource[]>([])
+  const batchFiles = computed(() => batchSources.value.map(source => source.file))
+  const batchView = ref<BatchLayout>(readLayout('view', 'flat'))
   const preset = ref<Preset | null>(null)
+  const importSummary = ref<{ count: number; skipped: number; unreadable: number } | { error: true } | null>(null)
 
   function setSingleFile(file: File) {
     currentFile.value = file
     currentVideoFile.value = null
-    batchFiles.value = []
+    batchSources.value = []
   }
 
   function setVideoFile(file: File) {
     currentVideoFile.value = file
     currentFile.value = null
-    batchFiles.value = []
+    batchSources.value = []
   }
 
   function setBatchFiles(files: File[]) {
-    batchFiles.value = files
+    setBatchSources(files.map(file => ({ id: crypto.randomUUID(), file, relativePath: file.name })))
+  }
+
+  function setBatchSources(sources: ImageSource[]) {
+    batchSources.value = sources
     currentFile.value = null
     currentVideoFile.value = null
+  }
+
+  function setBatchView(layout: BatchLayout) {
+    batchView.value = layout
+    writePreference('view', layout)
   }
 
   function setPreset(p: Preset) {
@@ -39,9 +52,10 @@ export const useImageStore = defineStore('image', () => {
   function clear() {
     currentFile.value = null
     currentVideoFile.value = null
-    batchFiles.value = []
+    batchSources.value = []
     preset.value = null
+    importSummary.value = null
   }
 
-  return { currentFile, currentVideoFile, batchFiles, preset, setSingleFile, setVideoFile, setBatchFiles, setPreset, clear }
+  return { importSummary, batchSources, batchView, setBatchSources, setBatchView, currentFile, currentVideoFile, batchFiles, preset, setSingleFile, setVideoFile, setBatchFiles, setPreset, clear }
 })

@@ -32,7 +32,7 @@
 | TypeScript / vue-tsc | 5.9.3 / 3.3.7 | 6.0.3 / 3.3.13 |
 | Go | 1.26.2 | 1.27.2 |
 | chi | 5.3.1 | 5.5.0 |
-| bimg | 1.1.9 | 1.1.9（保持最新稳定版） |
+| bimg | 1.1.9 | [44c1dfb](https://github.com/h2non/bimg/commit/44c1dfbd7e8088698bb032e690dacca1b90fe891)（兼容不提供 `vips7compat.h` 的 libvips 构建） |
 | ffmpeg-static / ffprobe-static | 5.3.0 / 3.1.0 | 保持最新稳定版 |
 
 TypeScript 7.0.2 实测无法与 vue-tsc 3.3.13 配合运行：vue-tsc 加载 `typescript/lib/tsc` 时抛出 `ERR_PACKAGE_PATH_NOT_EXPORTED`。因此保留 TypeScript 6.0.3；没有使用 `legacy-peer-deps` 或新增 `skipLibCheck` 来绕过故障。

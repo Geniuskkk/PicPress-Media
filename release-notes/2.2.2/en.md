@@ -22,6 +22,10 @@
 - Enable **Limit file size** to see the quality ceiling for automatic compression. Turn it off to adjust quality manually, then turn it back on to restore the previous size target.
 - **Select visible** adds the images in the current view to your selection. Processing and **Download all ZIP** still apply to the entire batch.
 
+### Build compatibility
+
+- Updated the macOS packaging environment for Apple Silicon and fixed an image processor build failure when newer libvips packages omit the legacy compatibility header.
+
 ## Usage notes
 
 - Watermarking starts off for each new image. Enabling it restores your last settings. **Download** applies your latest edits.

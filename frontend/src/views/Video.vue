@@ -77,8 +77,8 @@ import { ChevronLeft, Download, LoaderCircle, Play } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import QualitySlider from '@/components/QualitySlider.vue'
-import { useVideoStore } from '@/stores/videoStore'
-import { formatDuration, formatVideoSize } from '@/utils/videoApi'
+import { useVideoStore } from '@/features/video/videoStore'
+import { formatDuration, formatVideoSize } from '@/features/video/videoApi'
 const { t, te } = useI18n()
 const video = useVideoStore()
 const fileInput = ref<HTMLInputElement>()

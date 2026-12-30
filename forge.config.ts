@@ -55,10 +55,10 @@ const config: ForgeConfig = {
   ],
   plugins: [new VitePlugin({
     build: [
-      { entry: 'electron/main/index.ts', config: 'vite.main.config.ts', target: 'main' },
-      { entry: 'electron/preload/index.ts', config: 'vite.preload.config.ts', target: 'preload' },
+      { entry: 'electron/main/index.ts', config: 'config/vite.main.config.ts', target: 'main' },
+      { entry: 'electron/preload/index.ts', config: 'config/vite.preload.config.ts', target: 'preload' },
     ],
-    renderer: [{ name: 'main_window', config: 'vite.renderer.config.ts' }],
+    renderer: [{ name: 'main_window', config: 'config/vite.renderer.config.ts' }],
   })],
 }
 

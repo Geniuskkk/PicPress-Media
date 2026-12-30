@@ -1,6 +1,8 @@
-import type { VideoInput, VideoSaveResult } from '../../shared/video'
+import type { UpdateBridge } from '@shared/updates'
+import type { VideoInput, VideoSaveResult } from '@shared/video'
 declare global {
   interface ElectronAPI {
+    readonly updates?: UpdateBridge
     readonly apiPort: number
     readonly apiToken?: string
     registerVideoFile?: (file: File, requestID: string) => Promise<VideoInput | null>

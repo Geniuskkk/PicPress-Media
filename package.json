@@ -1,6 +1,6 @@
 {
   "name": "picpress-media",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "PicPress Media — Image & Video Desktop App",
   "author": {
     "name": "kk",
@@ -10,10 +10,12 @@
   "scripts": {
     "start": "electron-forge start",
     "dev": "electron-forge start",
-    "dev:web": "vite --config vite.renderer.config.ts",
-    "build:web": "vite build --config vite.renderer.config.ts",
+    "dev:web": "vite --config config/vite.renderer.config.ts",
+    "build:web": "vite build --config config/vite.renderer.config.ts",
     "typecheck": "tsc --noEmit && vue-tsc --noEmit -p frontend/tsconfig.app.json",
     "test": "playwright test",
+    "test:node": "node --test \"tests/node/*.test.mjs\"",
+    "test:packaging": "node --test tests/node/prepare-resources.test.mjs tests/node/maker-config.test.mjs",
     "build:go": "node scripts/build-go.mjs",
     "build:go:arm64": "node scripts/build-go.mjs --arch arm64",
     "build:go:x64": "node scripts/build-go.mjs --arch x64",
@@ -26,11 +28,10 @@
     "dist:mac:x64": "npm run dist -- --platform=darwin --arch=x64",
     "dist:win": "npm run dist -- --platform=win32 --arch=x64",
     "dist:linux": "npm run dist -- --platform=linux --arch=x64",
-    "smoke:package": "node scripts/smoke-package.mjs",
-    "smoke:electron": "node scripts/smoke-electron.mjs",
-    "smoke:video": "node scripts/smoke-video.mjs --file",
+    "smoke:package": "node tests/smoke/smoke-package.mjs",
+    "smoke:electron": "node tests/smoke/smoke-electron.mjs",
+    "smoke:video": "node tests/smoke/smoke-video.mjs --file",
     "postinstall": "node node_modules/electron/install.js",
-    "test:packaging": "node --test scripts/prepare-resources.test.mjs scripts/maker-config.test.mjs",
     "build:icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
@@ -47,6 +48,9 @@
     "@electron-forge/maker-zip": "8.0.1",
     "@electron-forge/plugin-vite": "8.0.1",
     "@electron-forge/shared-types": "8.0.1",
+    "@fortawesome/fontawesome-svg-core": "7.3.1",
+    "@fortawesome/free-solid-svg-icons": "7.3.1",
+    "@fortawesome/vue-fontawesome": "3.3.3",
     "@lucide/vue": "1.59.0",
     "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "4.3.3",

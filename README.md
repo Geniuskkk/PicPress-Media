@@ -40,7 +40,7 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 | 🎬 单视频压缩 | 单文件最大 10 GB；质量、目标体积、视频码率三种模式；支持分辨率、帧率、音轨及 MP4 / WebM 输出 |
 | 🔄 格式转换 | 图片支持 JPG · PNG · WebP · AVIF |
 | ↻ 旋转 / 翻转 | 单图支持顺 / 逆时针 90° 旋转、水平 / 垂直翻转；裁剪与变换由前端按原图分辨率导出，所见即所得 |
-| 🌙 深色模式 | 深色 / 浅色一键切换，偏好持久化 |
+| 🌙 深色模式 | 跟随系统或手动选择浅色、深色，偏好持久化 |
 | 🌐 界面语言 | 中文 / English 即时切换，首次跟随系统语言，记住手动选择 |
 | 📦 ffmpeg 内置 | 安装包内已包含 ffmpeg，无需系统单独安装 |
 
@@ -56,7 +56,11 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 
 ### 快速开始
 
-点击窗口右上角的 **English / 中文** 切换界面语言。语言和深浅色偏好会保存在本机。
+点击右上角的 **设置** 齿轮，或按下 `⌘ ,`（macOS）或 `Ctrl ,`（Windows / Linux），即可选择语言、外观和导入文件夹时是否询问展示方式。语言和外观默认跟随系统，修改即时生效并保存在本机。
+
+桌面应用默认每天首次启动时向 GitHub 查询一次最新正式版。可在 **设置 → 软件更新** 关闭自动检查或手动检查。更新请求不包含媒体文件。齿轮上的红点表示有新版本，跳过的版本仍可通过手动检查查看。
+
+选择 **下载更新** 后指定保存位置，可关闭设置继续工作。下载完成并通过 SHA-256 校验后，点击 **打开安装包** 自行安装。没有匹配的可校验安装包时，请点击 **查看发布页面**。
 
 **macOS：** 打开 `.dmg`，将应用拖入 `Applications` 文件夹，双击启动即可。
 
@@ -66,6 +70,16 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 **Windows：** 运行 `Setup.exe`，安装完成后从开始菜单启动。旧 NSIS 安装请先卸载，Squirrel 不会接管旧安装目录。
 
 **Linux：** Ubuntu/Debian 使用 `sudo apt install ./picpress-media*.deb`，Fedora 使用 `sudo dnf install ./picpress-media*.rpm`，包管理器会安装 libvips 等运行依赖。
+
+### 单图水印
+
+在 **单图处理 → 水印** 中选择预设或导入 PNG、JPG、WebP 标志。拖动水印调整位置，使用蓝色手柄旋转和缩放。切回 **基础设置** 可继续裁剪。证件预设中的 `[date]` 会在导出时替换为当天日期。
+
+选择 **添加水印** 可叠加多个图层。**保存模板** 会把所有图层和标志保存在本机，在 **查看全部** 中可以管理模板。每张新图片默认关闭水印，开启时会恢复上次设置。**下载** 自动应用最新编辑。
+
+开启 **仅添加水印** 后，**导出格式** 默认 **跟随原图**，也可手动选择 JPG、PNG、WebP 或 AVIF。应用会记住上次选择。原格式不支持导出时，跟随原图会改用 PNG 并显示提示。
+
+导出保留裁剪、旋转和翻转，按裁剪区域的原始像素尺寸输出，移除 EXIF 信息，不限制文件体积。PNG 和 WebP 使用无损编码，JPG 和 AVIF 使用最高质量编码，文件可能变大。JPG 的透明区域会填充为白色。关闭此选项可恢复常规导出设置。
 
 ### 视频使用
 
@@ -211,11 +225,21 @@ npm run dist:linux  # DEB + RPM
 
 依赖统一由根目录管理。`npm start`、`npm run package`、`npm run make` 会自动编译 Go sidecar；构建必须在与目标匹配的平台和架构执行。
 
+| 目录 | 用途 |
+| --- | --- |
+| [frontend/src/](frontend/src/) | Vue 页面在 `views/`，功能代码在 `features/`，共用控件在 `components/` |
+| [electron/](electron/)、[shared/](shared/) | Electron 主进程、预加载脚本和跨进程共享类型 |
+| [internal/](internal/) | Go 图片处理、视频任务及其测试 |
+| [config/](config/)、[build/](build/)、[scripts/](scripts/) | Vite 配置、打包资源、构建脚本和 Forge 钩子 |
+| [tests/](tests/) | Node 测试、Playwright 浏览器测试和桌面冒烟测试 |
+
 ```bash
 npm run typecheck
 npm run build:web
+go test ./...
+npm run test:node  # tests/node/，含打包和更新逻辑
 npx playwright install chromium
-npm test
+npm test           # tests/e2e/
 npm run make
 npm run smoke:package
 npm run smoke:electron
@@ -226,7 +250,7 @@ npm run smoke:video # 真实视频任务、保存取消、10 GB 边界及退出�
 
 应用图标资源已提交到仓库。修改 `build/icon-source.png` 后，安装 ImageMagick 并执行 `npm run build:icons`，统一生成 PNG、ICO、ICNS 和前端图标。普通构建无需 ImageMagick。
 
-TypeScript 暂固定 6.0.3：vue-tsc 3.3.13 不能调用 TypeScript 7 的内部编译器入口。迁移细节和验证范围见 [MIGRATION.md](MIGRATION.md)。
+TypeScript 暂固定 6.0.3，因为 vue-tsc 3.3.13 不能调用 TypeScript 7 的内部编译器入口。另见 [Forge 迁移记录](docs/MIGRATION.md) 和 [界面设计规范](docs/DESIGN_NOTES.md)。
 
 ### 参与贡献
 
@@ -258,7 +282,7 @@ For version-specific changes, see [Release notes](release-notes/README.md).
 | 🎬 Single Video Compression | Up to 10 GB per file; quality, target size or video bitrate modes, resolution, frame rate, audio tracks, and MP4 / WebM output |
 | 🔄 Format Convert | JPG / PNG / WebP / AVIF for images |
 | ↻ Rotate / Flip | 90° clockwise/counter-clockwise rotation plus horizontal/vertical flip; crop and transforms are exported by the frontend at source resolution for WYSIWYG results |
-| 🌙 Dark Mode | Toggle dark and light theme with persisted preference |
+| 🌙 Dark Mode | Follow the system or save a light or dark appearance |
 | 🌐 Interface Language | Switch instantly between Chinese and English; follows the system language initially and remembers your choice |
 | 📦 Bundled ffmpeg | ffmpeg is included in the installer — no separate install needed |
 
@@ -274,7 +298,11 @@ Get the latest build from [Releases](https://github.com/Geniuskkk/PicPress-Media
 
 ### Quick Start
 
-Use **English / 中文** in the top-right corner to change the interface language. Language and appearance preferences are saved locally.
+Open **Settings** with the gear in the top-right corner, `⌘ ,` on macOS, or `Ctrl ,` on Windows and Linux. Choose a language and appearance or change the folder import prompt. Language and appearance follow the system by default. Changes apply immediately and are saved locally.
+
+The desktop app checks GitHub for the latest stable release on the first launch each day. Use **Settings → Software updates** to disable automatic checks or check manually. No media files are sent. A red dot on the gear indicates an available update. Manual checks also show skipped versions.
+
+Choose **Download update** and a save location. You can close Settings during the download. Once the SHA-256 check succeeds, choose **Open installer** to install it yourself. If no matching verifiable installer is available, choose **View release**.
 
 **macOS:** Open the `.dmg`, drag the app to `Applications`, and double-click to launch.
 
@@ -283,6 +311,16 @@ Use **English / 中文** in the top-right corner to change the interface languag
 **Windows:** Run `Setup.exe`. Uninstall an older NSIS installation first; Squirrel uses its own installation directory.
 
 **Linux:** Install the DEB with `sudo apt install ./picpress-media*.deb`, or the RPM on Fedora with `sudo dnf install ./picpress-media*.rpm`. The package manager installs libvips and other runtime dependencies.
+
+### Watermarks
+
+Under **Image → Watermark**, choose a preset or import a PNG, JPG or WebP logo. Drag the watermark to move it and use the blue handles to rotate or resize it. Switch to **Basic settings** to adjust the crop. The ID protection preset replaces `[date]` with the current date at export.
+
+Use **Add layer** to combine marks. **Save template** stores all layers and logos locally. Manage templates under **View all**. Each new image starts with watermarking off. Enabling it restores your last settings. **Download** applies your latest edits.
+
+With **Watermark only** enabled, **Export format** defaults to **Match original**. You can also choose JPG, PNG, WebP or AVIF. The app remembers your last choice. If the original format is unavailable for export, **Match original** uses PNG and shows a notice.
+
+The export keeps rotations, flips and the crop’s original pixel dimensions, removes EXIF metadata and ignores file size targets. PNG and WebP use lossless encoding. JPG and AVIF use maximum quality. Files may grow larger. JPG fills transparent areas with white. Turn this option off to restore your regular export settings.
 
 ### Using Video Compression
 
@@ -396,6 +434,12 @@ npm run dist:linux  # DEB + RPM
 ```
 
 > macOS and Windows packages must be built on their respective OS due to CGO (libvips). The current CI release publishes an Apple Silicon arm64 macOS build, and Intel Macs require a separate x64 build on an Intel runner. macOS release builds also need `dylibbundler` to bundle libvips dylibs into the app. CI uses GitHub Actions with separate jobs per platform.
+
+### Development and tests
+
+The [renderer](frontend/README.md) groups feature code under `frontend/src/features/`. The three Vite configurations live in `config/`. Build scripts and Forge hooks live in `scripts/`. See the [UI guidelines](docs/DESIGN_NOTES.md) and [Forge migration notes](docs/MIGRATION.md).
+
+Run `npm run test:node` for packaging and update tests in `tests/node/`. Install Chromium with `npx playwright install chromium` before running `npm test` for `tests/e2e/`. The `smoke:*` commands run the desktop checks in `tests/smoke/`.
 
 ### Video Validation
 

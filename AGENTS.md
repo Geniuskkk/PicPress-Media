@@ -18,11 +18,11 @@ Go sidecar (main.go, internal/)
   ├── /api/health            — health check
   ├── /api/process           — single image processing (bimg/libvips)
   ├── /api/batch             — batch image processing → streaming ZIP
-  └── /api/video/process     — video compression via bundled ffmpeg
+  └── /api/video/*           — video inputs, jobs, media and legacy process endpoint
 
 Vue 3 frontend (frontend/)
   ├── Hash-based routing (required for file:// in packaged Electron)
-  ├── Pinia store (imageStore.ts) holds current file, batch files, preset
+  ├── Pinia stores in features/image/ and features/video/ preserve state across routes
   ├── TailwindCSS + dark mode persisted in localStorage
   └── API calls use window.electronAPI.apiPort (Electron) or '' (browser dev via Vite proxy)
 ```
@@ -55,9 +55,13 @@ npm run dist:mac:x64          # macOS x64 (on Intel Mac)
 npm run dist:win             # Windows x64 Squirrel
 npm run dist:linux           # Linux x64 DEB/RPM, use --targets for one maker
 npx playwright install chromium
-npm test                     # browser crop pixel regression tests
+npm run test:node            # Node tests for packaging and updates
+npm run test:packaging       # packaging subset only
+go test ./...                # Go tests live alongside their packages
+npm test                     # Playwright renderer regressions
 npm run smoke:package        # packaged health/image/MP4/WebM smoke test
 npm run smoke:electron       # packaged desktop UI/lifecycle test (requires display)
+npm run smoke:video          # desktop video integration (build Go first)
 ```
 
 ## Project layout
@@ -66,10 +70,19 @@ npm run smoke:electron       # packaged desktop UI/lifecycle test (requires disp
 |-----------|---------|
 | `electron/main/` | Electron main process: window creation, sidecar lifecycle |
 | `electron/preload/` | contextBridge — exposes `apiPort` to renderer |
-| `frontend/src/` | Vue 3 app: views (Home, Editor, Batch, Video), stores, utils |
+| `shared/` | Contracts shared by the Electron and renderer processes |
+| `frontend/src/views/` | Vue route components (Home, Editor, Batch, Video) |
+| `frontend/src/features/` | Components, stores and logic grouped by image, batch, video, settings and watermark |
+| `frontend/src/components/` | Reusable controls and shadcn-vue primitives |
 | `internal/handler/` | Go HTTP handlers (parse form, validate, delegate to processor) |
-| `internal/processor/` | Go image/video processing logic (bimg + ffmpeg) |
-| `scripts/` | `build-go.mjs` (compile Go binary), `prepare-resources.mjs` and `verify-sidecar.mjs` (Forge resource hooks) |
+| `internal/processor/` | Image processing with bimg and libvips |
+| `internal/video/` | Video API, job lifecycle, probing and encoding |
+| `config/` | Vite configs for main, preload and renderer |
+| `scripts/` | Go and icon builds, resource preparation and sidecar verification |
+| `tests/node/` | Node test runner suites (`*.test.mjs`) |
+| `tests/e2e/` | Playwright browser suites (`*.spec.ts`) and their fixtures |
+| `tests/smoke/` | Standalone package, Electron and video checks |
+| `docs/` | UI design notes and Forge migration record |
 | `build/` | App icons and macOS entitlements plist |
 | `sidecar-bin/` | Compiled Go binary output (gitignored) |
 
@@ -77,7 +90,7 @@ npm run smoke:electron       # packaged desktop UI/lifecycle test (requires disp
 
 - **macOS window behavior**: clicking red ✕ hides the window (app stays in Dock); `Cmd+Q` quits. `window-all-closed` does NOT quit on macOS. The `before-quit` event sets `isQuitting = true` so the close handler knows this is a real quit.
 - **Hash routing**: `createWebHashHistory()` is required because the packaged app loads `file://.../index.html` where HTML5 history mode would break.
-- **API base URL**: in Electron, the preload script reads `--api-port=N` from `process.argv` and exposes it via `contextBridge`. The `api.ts` utility checks `window.electronAPI?.apiPort` and falls back to `''` (Vite dev-server proxy) when running in a browser.
+- **API base URL**: in Electron, the preload script reads `--api-port=N` from `process.argv` and exposes it via `contextBridge`. The clients in `features/image/imageApi.ts` and `features/video/videoApi.ts` use this port in Electron and the Vite proxy in browser development.
 - **ffmpeg/ffprobe resolution**: in development, uses the `ffmpeg-static` / `ffprobe-static` npm packages. In production, the Go sidecar reads `FFMPEG_PATH` / `FFPROBE_PATH` env vars set by Electron's `startSidecar()`.
 - **CGO required**: the Go sidecar depends on `bimg` (C bindings to libvips), so cross-compilation is not supported. macOS and Windows builds must happen on their respective OS.
 - **Forge**: `forge.config.ts` configures Vite main/preload/renderer builds. Main/preload output is CommonJS (`.vite/build/main.cjs`, `preload.cjs`); config files are ESM. All dependencies and the lockfile live at the root.

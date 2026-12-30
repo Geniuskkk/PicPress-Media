@@ -62,10 +62,10 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useImageStore } from '@/stores/imageStore'
-import { useVideoStore } from '@/stores/videoStore'
-import ImageImport from '@/components/ImageImport.vue'
-import type { ImageSource } from '@/utils/batchFiles'
+import { useImageStore } from '@/features/image/imageStore'
+import { useVideoStore } from '@/features/video/videoStore'
+import ImageImport from '@/features/image/ImageImport.vue'
+import type { ImageSource } from '@/features/image/batchFiles'
 
 const { t } = useI18n()
 

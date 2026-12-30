@@ -25,16 +25,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvips-dev
 
-      - name: Check frontend types
-        working-directory: frontend
+      - name: Check Electron and frontend types
         run: npm run typecheck
 
       - name: Build frontend
-        working-directory: frontend
-        run: npm run build
+        run: npm run build:web
 
       - name: Test Go
         run: go test ./...
 
-      - name: Build Electron
-        run: npm run build
+      - name: Package Electron
+        run: npm run package

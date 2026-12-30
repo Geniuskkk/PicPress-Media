@@ -13,7 +13,7 @@
         </span>
         <Button size="sm" variant="default"
           @click="download"
-          :disabled="!processedBlob && !store.currentFile"
+          :disabled="processing || !cropperReady || !!wm.problem"
           class="text-sm"
         >{{ t('common.download') }}</Button>
       </div>
@@ -22,20 +22,32 @@
     <div class="flex flex-1 overflow-hidden">
       <!-- Cropper Canvas -->
       <div class="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-hidden p-4">
-        <div ref="cropperHost" class="relative w-full h-full min-w-0 min-h-0">
+        <div ref="cropperHost" :class="{ 'editing-watermark': wm.editing }" class="relative w-full h-full min-w-0 min-h-0">
           <img ref="imgEl" :src="imgSrc" class="max-w-full max-h-full block" style="max-height: calc(100vh - 160px)" @load="initCropper" />
+          <WatermarkOverlay v-if="wm.state.enabled && cropperReady" :wm="wm" :crop="crop" :frame="frame" />
         </div>
       </div>
 
       <!-- Panel -->
-      <div class="w-72 shrink-0 border-l border-gray-200 dark:border-gray-700 overflow-y-auto bg-background">
-        <div class="p-4 space-y-5">
+      <aside class="editor-settings flex w-80 shrink-0 flex-col border-l bg-card">
+        <div class="mx-4 mt-4 mb-1 flex shrink-0 rounded-xl bg-secondary p-1">
+          <button v-for="tab in ['basic', 'tab']" :key="tab"
+            class="flex h-8 flex-1 items-center justify-center gap-2 rounded-lg text-sm"
+            :class="wm.editing === (tab === 'tab') ? 'bg-card font-semibold shadow-sm' : 'text-muted-foreground'"
+            :aria-pressed="wm.editing === (tab === 'tab')" @click="wm.editing = tab === 'tab'">
+            <SlidersHorizontal v-if="tab === 'basic'" class="size-4" /><Stamp v-else class="size-4" />
+            {{ t('wm.' + tab) }}
+            <span v-if="tab === 'tab' && wm.state.enabled" class="size-1.5 rounded-full bg-primary" />
+          </button>
+        </div>
+        <div v-show="!wm.editing" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+          <p v-if="watermarkOnly" class="flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-xs font-medium">
+            <Stamp class="size-4" />{{ t('wm.only') }} · {{ exportFormat.toUpperCase() }}
+          </p>
           <!-- 裁剪 -->
           <section>
             <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold leading-none text-gray-700 dark:text-gray-300">
-              <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <Crop class="h-4 w-4" aria-hidden="true" />
-              </span>
+              <FontAwesomeIcon :icon="faCropSimple" aria-hidden="true" />
               <span>{{ t('editor.cropRatio') }}</span>
             </h3>
             <div class="flex flex-wrap gap-1.5">
@@ -48,8 +60,10 @@
               <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.photoSize') }}</label>
               <select
                 v-model="selectedSizePresetId"
+                :disabled="watermarkOnly"
+                :aria-label="t('common.photoSize')"
                 @change="applySizePreset(selectedSizePresetId)"
-                class="mt-0.5 w-full text-sm"
+                class="mt-0.5 w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <option value="">{{ t('common.custom') }}</option>
                 <option v-for="preset in photoSizePresets" :key="preset.id" :value="preset.id">
@@ -58,13 +72,12 @@
               </select>
             </div>
             <div class="mt-2 flex gap-2">
-              <div class="flex-1">
-                <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.width') }}</label>
-                <Input v-model="outputWidth" @change="applyCustomSize('width')" :aria-label="t('common.width')" type="number" min="1" class="mt-0.5 w-full" />
-              </div>
-              <div class="flex-1">
-                <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.height') }}</label>
-                <Input v-model="outputHeight" @change="applyCustomSize('height')" :aria-label="t('common.height')" type="number" min="1" class="mt-0.5 w-full" />
+              <div v-for="axis in (['width', 'height'] as const)" :key="axis" class="flex-1">
+                <label class="text-xs text-muted-foreground">{{ t('common.' + axis) }}</label>
+                <Input v-if="watermarkOnly" :model-value="sourceFrame[axis]" readonly :aria-label="t('common.' + axis)"
+                  type="number" class="mt-0.5 w-full bg-muted" />
+                <Input v-else v-model="dimensions[axis]" @change="applyCustomSize(axis)" :aria-label="t('common.' + axis)"
+                  type="number" min="1" class="mt-0.5 w-full" />
               </div>
             </div>
           </section>
@@ -72,57 +85,68 @@
           <!-- 旋转翻转 -->
           <section>
             <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold leading-none text-gray-700 dark:text-gray-300">
-              <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <RotateCw class="h-4 w-4" aria-hidden="true" />
-              </span>
+              <FontAwesomeIcon :icon="faArrowsRotate" aria-hidden="true" />
               <span>{{ t('editor.transform') }}</span>
             </h3>
             <div class="flex gap-2">
-              <Button size="sm" variant="outline" @click="rotate(-90)" class="flex-1 text-xs">{{ t('editor.counterclockwise') }}</Button>
-              <Button size="sm" variant="outline" @click="rotate(90)"  class="flex-1 text-xs">{{ t('editor.clockwise') }}</Button>
+              <Button size="sm" variant="outline" @click="rotate(-90)" class="flex-1 text-xs">
+                <FontAwesomeIcon :icon="faArrowRotateLeft" aria-hidden="true" />
+                {{ t('editor.counterclockwise') }}
+              </Button>
+              <Button size="sm" variant="outline" @click="rotate(90)" class="flex-1 text-xs">
+                <FontAwesomeIcon :icon="faArrowRotateRight" aria-hidden="true" />
+                {{ t('editor.clockwise') }}
+              </Button>
             </div>
             <div class="flex gap-2 mt-1.5">
-              <Button size="sm" variant="outline" @click="flip('h')" class="flex-1 text-xs">{{ t('editor.horizontal') }}</Button>
-              <Button size="sm" variant="outline" @click="flip('v')" class="flex-1 text-xs">{{ t('editor.vertical') }}</Button>
+              <Button size="sm" variant="outline" @click="flip('h')" class="flex-1 text-xs">
+                <FontAwesomeIcon :icon="faArrowsLeftRight" aria-hidden="true" />
+                {{ t('editor.horizontal') }}
+              </Button>
+              <Button size="sm" variant="outline" @click="flip('v')" class="flex-1 text-xs">
+                <FontAwesomeIcon :icon="faArrowsUpDown" aria-hidden="true" />
+                {{ t('editor.vertical') }}
+              </Button>
             </div>
           </section>
 
           <!-- 压缩 -->
           <section>
             <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold leading-none text-gray-700 dark:text-gray-300">
-              <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <Minimize2 class="h-4 w-4" aria-hidden="true" />
-              </span>
+              <FontAwesomeIcon :icon="faMinimize" aria-hidden="true" />
               <span>{{ t('common.compression') }}</span>
             </h3>
             <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.targetKB') }}</label>
-            <Input v-model="maxSizeKB" type="number" min="0" class="mt-0.5 w-full" />
+            <Input v-model="maxSizeKB" :disabled="watermarkOnly" :aria-label="t('common.targetKB')" type="number" min="0" class="mt-0.5 w-full" />
             <label class="text-xs text-muted-foreground dark:text-muted-foreground mt-2 block">{{ t('common.quality') }}: {{ quality }}%</label>
-            <QualitySlider v-model="quality" :label="t('common.quality')" />
+            <QualitySlider v-model="quality" :disabled="watermarkOnly" :aria-disabled="watermarkOnly" :label="t('common.quality')" />
           </section>
 
           <!-- 格式 -->
           <section>
             <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold leading-none text-gray-700 dark:text-gray-300">
-              <span class="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <FileImage class="h-4 w-4" aria-hidden="true" />
-              </span>
+              <FontAwesomeIcon :icon="faFileImage" aria-hidden="true" />
               <span>{{ t('common.outputFormat') }}</span>
             </h3>
             <div class="flex gap-1.5">
               <Button size="sm" v-for="f in formats" :key="f" @click="format = f"
                 class="flex-1 text-xs uppercase"
-                :variant="format === f ? 'default' : 'outline'"
+                :disabled="watermarkOnly" :aria-pressed="exportFormat === f"
+                :variant="exportFormat === f ? 'default' : 'outline'"
               >{{ f }}</Button>
             </div>
           </section>
 
-          <p v-if="errorMessage" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ t(errorMessage) }}</p>
-          <Button size="sm" variant="default" @click="process" :disabled="processing || !cropperReady" class="w-full">
+        </div>
+        <WatermarkPanel v-if="wm.editing" :wm="wm" :frame="frame" class="min-h-0 flex-1 overflow-y-auto" />
+        <footer class="shrink-0 border-t p-4">
+          <p v-if="wm.problem || errorMessage" role="alert" class="mb-2 text-sm text-destructive">{{ t(wm.problem || errorMessage) }}</p>
+          <Button variant="default" @click="process" :disabled="processing || !cropperReady || !!wm.problem" class="w-full">
+            <FontAwesomeIcon :icon="processing ? faSpinner : faWandMagicSparkles" :spin="processing" aria-hidden="true" />
             {{ processing ? t('common.processing') : t('editor.process') }}
           </Button>
-        </div>
-      </div>
+        </footer>
+      </aside>
     </div>
   </div>
 </template>
@@ -132,17 +156,30 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import QualitySlider from '@/components/QualitySlider.vue'
 import { Input } from '@/components/ui/input'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { SlidersHorizontal, Stamp } from '@lucide/vue'
+import WatermarkPanel from '@/features/watermark/WatermarkPanel.vue'
+import WatermarkOverlay from '@/features/watermark/WatermarkOverlay.vue'
+import { useWatermarks } from '@/features/watermark/useWatermarks'
+import { snapshot } from '@/features/watermark/model'
+import { composite } from '@/features/watermark/render'
+import { canvasBlob, exportWatermark, formats } from '@/features/watermark/export'
 import { RouterLink } from 'vue-router'
 import Cropper from 'cropperjs'
-import { useImageStore } from '@/stores/imageStore'
-import { processImage } from '@/utils/api'
+import { useImageStore } from '@/features/image/imageStore'
+import { processImage } from '@/features/image/imageApi'
 import { formatSize } from '@/utils/format'
-import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio, photoSizePresets } from '@/utils/photoSizes'
-import { Crop, FileImage, Minimize2, RotateCw } from '@lucide/vue'
+import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio, photoSizePresets } from '@/features/image/photoSizes'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import {
+  faArrowRotateLeft, faArrowRotateRight, faArrowsLeftRight, faArrowsRotate, faArrowsUpDown,
+  faCropSimple, faFileImage, faMinimize, faSpinner, faWandMagicSparkles,
+} from '@fortawesome/free-solid-svg-icons'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const store = useImageStore()
+const wm = useWatermarks(store.currentFile)
+const crop = ref({ x: 0, y: 0, width: 1, height: 1 })
 const imgEl = ref<HTMLImageElement>()
 const cropperHost = ref<HTMLDivElement>()
 const cropperReady = ref(false)
@@ -157,6 +194,7 @@ const processedSize = ref(0)
 const currentRatio = ref<number | undefined>(undefined)
 const outputWidth = ref(0)
 const outputHeight = ref(0)
+const dimensions = reactive({ width: outputWidth, height: outputHeight })
 const selectedSizePresetId = ref('')
 let cropper: Cropper | null = null
 let cropperResizeObserver: ResizeObserver | null = null
@@ -165,7 +203,31 @@ let cropperResizeObserver: ResizeObserver | null = null
 const quality = ref(85)
 const maxSizeKB = ref(0)
 const format = ref('jpg')
-const formats = ['jpg', 'png', 'webp', 'avif']
+
+const watermarkOnly = computed(() => wm.state.enabled && wm.watermarkOnly)
+const exportFormat = computed(() => watermarkOnly.value ? wm.exportFormat : format.value)
+const sourceFrame = computed(() => ({
+  width: Math.max(1, Math.round(crop.value.width / imageScale())),
+  height: Math.max(1, Math.round(crop.value.height / imageScale())),
+}))
+const frame = computed(() => watermarkOnly.value ? sourceFrame.value : ({
+  width: Number(outputWidth.value) || sourceFrame.value.width,
+  height: Number(outputHeight.value) || sourceFrame.value.height,
+}))
+let revision = 0
+function invalidate() {
+  revision++
+  processedBlob.value = null
+  processedSize.value = 0
+  errorMessage.value = ''
+}
+const dynamicDate = computed(() => wm.state.enabled &&
+  wm.state.layers.some(l => l.visible && l.kind === 'text' && l.text.includes('[date]')))
+watch([outputWidth, outputHeight, quality, maxSizeKB, exportFormat, watermarkOnly, () => wm.state.enabled, () => wm.state.layers],
+  invalidate, { deep: true, flush: 'sync' })
+watch(locale, () => {
+  if (dynamicDate.value) invalidate()
+}, { flush: 'sync' })
 
 const ratios = computed(() => [
   { label: t('common.free'), value: undefined },
@@ -189,6 +251,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  revision++
   cropperResizeObserver?.disconnect()
   cropper?.destroy()
   cropper = null
@@ -216,6 +279,7 @@ async function initCropper() {
     if (cropper !== instance || !cropperHost.value?.isConnected) return
     centerImage()
     fitSelection()
+    syncCrop()
     let resizing = false
     const relativeCrop = () => {
       const bounds = imageBounds()!
@@ -236,6 +300,8 @@ async function initCropper() {
         event.preventDefault()
         return
       }
+      syncCrop(detail)
+      invalidate()
       crop = { x: (detail.x - bounds.x) / bounds.width, y: (detail.y - bounds.y) / bounds.height,
         width: detail.width / bounds.width, height: detail.height / bounds.height }
       if (!selectedSizePresetId.value) {
@@ -262,12 +328,19 @@ async function initCropper() {
       selection.$change(after.x + crop.x * after.width, after.y + crop.y * after.height,
         crop.width * after.width, crop.height * after.height)
       ;[outputWidth.value, outputHeight.value] = output
+      syncCrop()
       resizing = false
     })
     cropperResizeObserver.observe(canvas)
   } catch {
     errorMessage.value = 'errors.imageLoad'
   }
+}
+
+function syncCrop(selection: typeof crop.value | null | undefined = cropper?.getCropperSelection()) {
+  if (!selection) return
+  const { x, y, width, height } = selection
+  crop.value = { x, y, width, height }
 }
 
 function centerImage() {
@@ -357,6 +430,7 @@ function applySizePreset(presetId: string) {
 
 function rotate(deg: number) {
   const image = cropper?.getCropperImage()
+  invalidate()
   image?.$rotate(`${deg}deg`)
   centerImage()
   fitSelection()
@@ -367,61 +441,78 @@ function flip(dir: 'h' | 'v') {
   if (!image) return
   // Flip in screen coordinates, even after a quarter-turn rotation.
   const [a, b, c, d, e, f] = image.$getTransform() as [number, number, number, number, number, number]
+  invalidate()
   image.$setTransform(dir === 'h' ? -a : a, dir === 'v' ? -b : b,
     dir === 'h' ? -c : c, dir === 'v' ? -d : d, e, f)
 }
 
 async function process() {
   const selection = cropper?.getCropperSelection()
-  if (!store.currentFile || !selection || !cropperReady.value) return
-  processing.value = true
+  if (!store.currentFile || !selection || !cropperReady.value || processing.value || wm.problem) return
   processedBlob.value = null
   processedSize.value = 0
+  processing.value = true
   errorMessage.value = ''
-
+  const token = revision
+  const layers = wm.state.enabled ? snapshot(wm.state.layers) : []
+  const size = frame.value
+  const settings = {
+    outputWidth: outputWidth.value || undefined,
+    outputHeight: outputHeight.value || undefined,
+    format: format.value,
+    quality: quality.value,
+    maxSizeKB: maxSizeKB.value || 0,
+  }
   try {
-    // Export at source resolution, not CSS preview resolution. PNG avoids a
-    // lossy intermediate encode. The backend only resizes/converts/compresses;
-    // rotation, flip and crop are already represented by Cropper's canvas.
-    const canvas = await selection.$toCanvas({
-      width: Math.max(1, Math.round(selection.width / imageScale())),
-      height: Math.max(1, Math.round(selection.height / imageScale())),
-    })
-    const cropped = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error(t('errors.cropExport'))), 'image/png')
-    })
-    const blob = await processImage({
-      file: new File([cropped], 'crop.png', { type: 'image/png' }),
-      outputWidth: outputWidth.value || undefined,
-      outputHeight: outputHeight.value || undefined,
-      format: format.value,
-      quality: quality.value,
-      maxSizeKB: maxSizeKB.value || 0,
-    })
+    const canvas = await selection.$toCanvas(watermarkOnly.value ? {
+      // Keep the scale exactly 1:1. Cropper fits the aspect ratio before canvas
+      // dimensions are truncated, so e.g. a rotated 800px edge can become 799px.
+      width: selection.width / imageScale(),
+      beforeDraw(ctx, target) {
+        if (target.width !== size.width) target.width = size.width
+        if (target.height !== size.height) target.height = size.height
+        ctx.imageSmoothingEnabled = false
+      },
+    } : layers.length ? size : sourceFrame.value)
+    if (layers.length) {
+      try {
+        await composite(canvas, layers, size)
+      } catch {
+        if (token === revision) errorMessage.value = 'wm.render'
+        return
+      }
+    }
+    if (token !== revision) return
+    let blob: Blob
+    if (watermarkOnly.value) {
+      blob = await exportWatermark(canvas, wm.exportFormat)
+    } else {
+      const cropped = await canvasBlob(canvas)
+      if (token !== revision) return
+      blob = await processImage({
+        file: new File([cropped], 'crop.png', { type: 'image/png' }), ...settings,
+      })
+    }
+    if (token !== revision) return
     processedBlob.value = blob
     processedSize.value = blob.size
+    return blob
   } catch {
-    errorMessage.value = 'errors.imageProcess'
+    if (token === revision) errorMessage.value = 'errors.imageProcess'
   } finally {
+    if (token !== revision && cropper) errorMessage.value = 'wm.changed'
     processing.value = false
   }
 }
 
-function download() {
-  const blob = processedBlob.value
-  if (!blob && store.currentFile) {
-    // download original if not processed yet
-    const url = URL.createObjectURL(store.currentFile)
-    triggerDownload(url, store.currentFile.name)
-    URL.revokeObjectURL(url)
-    return
-  }
-  if (!blob) return
-  const ext = format.value
-  const name = (store.currentFile?.name.replace(/\.[^.]+$/, '') ?? 'image') + `_picpress.${ext}`
+async function download() {
+  if (processing.value || wm.problem) return
+  const blob = dynamicDate.value || !processedBlob.value ? await process() : processedBlob.value
+  if (!blob || blob !== processedBlob.value || wm.problem) return
+  const name = (store.currentFile?.name.replace(/\.[^.]+$/, '') ?? 'image') + `_picpress.${exportFormat.value}`
   const url = URL.createObjectURL(blob)
   triggerDownload(url, name)
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function triggerDownload(url: string, name: string) {
@@ -431,3 +522,8 @@ function triggerDownload(url: string, name: string) {
   a.click()
 }
 </script>
+
+<style scoped>
+.editing-watermark :deep(cropper-canvas) { pointer-events: none; }
+.editing-watermark :deep(cropper-selection) { visibility: hidden; }
+</style>

@@ -75,7 +75,9 @@ coverage/
 *.tsbuildinfo
 
 # ===== Local project docs and agent scratch files =====
-docs/
+/docs/*
+!/docs/DESIGN_NOTES.md
+!/docs/MIGRATION.md
 .scratch/
 playwright-report/
 test-results/

@@ -2,6 +2,8 @@ import { app, BrowserWindow, dialog, nativeImage, Menu } from 'electron'
 import { join, resolve } from 'path'
 import { startSidecar, waitForReady, killSidecar, apiToken } from './sidecar'
 import { installVideoBridge, confirmVideoQuit, cancelVideoIO } from './video'
+import { installUI } from './ui'
+import { installUpdates, confirmUpdateQuit, cancelUpdateIO } from './updates'
 import squirrelStartup from 'electron-squirrel-startup'
 
 // In dev:  __dirname = <project>/.vite/build  → root = ../..
@@ -97,6 +99,8 @@ async function bootstrap(): Promise<void> {
     return
   }
 
+  installUI(() => mainWindow)
+  installUpdates(() => mainWindow)
   installVideoBridge(() => mainWindow, () => apiPort)
   createWindow()
 }
@@ -127,7 +131,7 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   if (checkingQuit) return
   checkingQuit = true
-  void confirmVideoQuit(mainWindow).then(quit => {
+  void confirmVideoQuit(mainWindow).then(quit => quit && confirmUpdateQuit()).then(quit => {
     checkingQuit = false
     if (quit) { isQuitting = true; app.quit() }
   }).catch(() => { checkingQuit = false })
@@ -138,7 +142,7 @@ app.on('before-quit', (event) => {
 // while killSidecar() runs, then exit explicitly when done.
 app.on('will-quit', (event) => {
   event.preventDefault()
-  cancelVideoIO().then(() => killSidecar())
+  Promise.all([cancelVideoIO(), cancelUpdateIO()]).then(() => killSidecar())
     .catch((err) => console.error('[sidecar] kill error:', err))
     .finally(() => app.exit(0))
 })

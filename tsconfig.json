@@ -24,7 +24,7 @@
   "include": [
     "electron/**/*.ts",
     "forge.config.ts",
-    "vite.*.config.ts",
+    "config/vite.*.config.ts",
     "scripts/verify-sidecar.mjs",
     "scripts/prepare-resources.mjs"
   ]

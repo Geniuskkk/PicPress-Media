@@ -1,23 +1,31 @@
 import { createI18n } from 'vue-i18n'
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { en, zh } from './messages'
 
 export type AppLocale = 'zh-CN' | 'en'
-function initialLocale(): AppLocale {
+export type Language = AppLocale | 'system'
+function initialLocale(): Language {
   try {
     const saved = localStorage.getItem('language')
     if (saved === 'zh-CN' || saved === 'en') return saved
   } catch { /* Use the system language when storage is unavailable. */ }
+  return 'system'
+}
+export const language = ref<Language>(initialLocale())
+function activeLocale(): AppLocale {
+  if (language.value !== 'system') return language.value
   return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
 }
 export const i18n = createI18n({
   legacy: false,
-  locale: initialLocale(),
+  locale: activeLocale(),
   fallbackLocale: 'en',
   messages: { 'zh-CN': zh, en },
 })
-export function setLocale(locale: AppLocale) {
-  i18n.global.locale.value = locale
+window.addEventListener('languagechange', () => { i18n.global.locale.value = activeLocale() })
+export function setLocale(locale: Language) {
+  language.value = locale
+  i18n.global.locale.value = activeLocale()
   try { localStorage.setItem('language', locale) } catch { /* Switching still works in memory. */ }
 }
 watch(i18n.global.locale, locale => {

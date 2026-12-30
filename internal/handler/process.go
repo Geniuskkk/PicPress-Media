@@ -55,18 +55,19 @@ func Process(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params := processor.Params{
-		CropX:        intForm(r, "crop_x", -1),
-		CropY:        intForm(r, "crop_y", -1),
-		CropW:        intForm(r, "crop_w", 0),
-		CropH:        intForm(r, "crop_h", 0),
-		Rotate:       intForm(r, "rotate", 0),
-		FlipH:        r.FormValue("flip_h") == "1",
-		FlipV:        r.FormValue("flip_v") == "1",
-		OutputWidth:  intForm(r, "output_width", 0),
-		OutputHeight: intForm(r, "output_height", 0),
-		Format:       sanitizeFormat(r.FormValue("format")),
-		Quality:      clamp(intForm(r, "quality", 85), 1, 100),
-		MaxSizeKB:    intForm(r, "max_size_kb", 0),
+		CropX:         intForm(r, "crop_x", -1),
+		CropY:         intForm(r, "crop_y", -1),
+		CropW:         intForm(r, "crop_w", 0),
+		CropH:         intForm(r, "crop_h", 0),
+		Rotate:        intForm(r, "rotate", 0),
+		FlipH:         r.FormValue("flip_h") == "1",
+		FlipV:         r.FormValue("flip_v") == "1",
+		OutputWidth:   intForm(r, "output_width", 0),
+		OutputHeight:  intForm(r, "output_height", 0),
+		Format:        sanitizeFormat(r.FormValue("format")),
+		Quality:       clamp(intForm(r, "quality", 85), 1, 100),
+		StripMetadata: r.FormValue("strip_metadata") == "1",
+		MaxSizeKB:     intForm(r, "max_size_kb", 0),
 	}
 
 	result, mimeType, err := processor.Process(file, params)

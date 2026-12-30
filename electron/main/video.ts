@@ -1,5 +1,5 @@
-import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { fileURLToPath } from 'node:url'
+import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { text, trusted } from './ui'
 import { randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { access, lstat, realpath, rename, stat, statfs, unlink } from 'node:fs/promises'
@@ -10,7 +10,6 @@ import type { ReadableStream } from 'node:stream/web'
 import { MAX_VIDEO_BYTES, type VideoInput, type VideoJob, type VideoSaveResult } from '../../shared/video'
 import { apiToken, controlToken } from './sidecar'
 
-let locale: 'zh-CN' | 'en' = 'en'
 let reportedBusy = false
 let getWindow: () => BrowserWindow | null
 let getPort: () => number
@@ -19,17 +18,6 @@ const saves = new Map<string, { controller: AbortController; done: Promise<Video
 const sources = new Set<string>()
 const saved = new Map<string, string>()
 const validID = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{48}$/.test(value)
-const text = (zh: string, en: string) => locale === 'zh-CN' ? zh : en
-function trusted(event: IpcMainInvokeEvent) {
-  const window = getWindow()
-  if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('forbidden')
-  const url = event.senderFrame.url
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    if (new URL(url).origin !== new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin) throw new Error('forbidden')
-  } else {
-    if (!url.startsWith('file://') || resolve(fileURLToPath(url)) !== resolve(join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`))) throw new Error('forbidden')
-  }
-}
 async function api(path: string, options: RequestInit = {}) {
   const response = await fetch(`http://127.0.0.1:${getPort()}/api/video${path}`, {
     ...options,
@@ -43,10 +31,9 @@ async function api(path: string, options: RequestInit = {}) {
 }
 export function installVideoBridge(window: () => BrowserWindow | null, port: () => number) {
   getWindow = window; getPort = port
-  ipcMain.on('video:locale', (event, value: unknown) => { try { trusted(event) } catch { return }; if (value === 'zh-CN' || value === 'en') locale = value })
-  ipcMain.on('video:busy', (event, value: unknown) => { try { trusted(event) } catch { return }; reportedBusy = value === true })
+  ipcMain.on('video:busy', (event, value: unknown) => { try { trusted(event, getWindow()) } catch { return }; reportedBusy = value === true })
   ipcMain.handle('video:register', async (event, path: unknown, requestID: unknown): Promise<VideoInput> => {
-    trusted(event)
+    trusted(event, getWindow())
     if (typeof path !== 'string' || path.length > 32768 || path.includes('\0') || typeof requestID !== 'string' || !/^[\w-]{1,80}$/.test(requestID)) throw new Error('video:fileUnavailable')
     const controller = new AbortController(); imports.set(requestID, controller)
     try {
@@ -65,17 +52,17 @@ export function installVideoBridge(window: () => BrowserWindow | null, port: () 
       throw new Error('video:fileUnavailable')
     } finally { imports.delete(requestID) }
   })
-  ipcMain.handle('video:cancel-import', (event, id: unknown) => { trusted(event); if (typeof id === 'string') imports.get(id)?.abort() })
+  ipcMain.handle('video:cancel-import', (event, id: unknown) => { trusted(event, getWindow()); if (typeof id === 'string') imports.get(id)?.abort() })
   ipcMain.handle('video:save', (event, id: unknown) => {
-    trusted(event)
+    trusted(event, getWindow())
     if (!validID(id) || saves.has(id)) throw new Error('video:busy')
     const controller = new AbortController()
     const done = saveResult(id, controller.signal).finally(() => saves.delete(id))
     saves.set(id, { controller, done })
     return done
   })
-  ipcMain.handle('video:cancel-save', (event, id: unknown) => { trusted(event); if (typeof id === 'string') saves.get(id)?.controller.abort() })
-  ipcMain.handle('video:reveal', (event, id: unknown) => { trusted(event); if (typeof id === 'string' && saved.has(id)) shell.showItemInFolder(saved.get(id)!) })
+  ipcMain.handle('video:cancel-save', (event, id: unknown) => { trusted(event, getWindow()); if (typeof id === 'string') saves.get(id)?.controller.abort() })
+  ipcMain.handle('video:reveal', (event, id: unknown) => { trusted(event, getWindow()); if (typeof id === 'string' && saved.has(id)) shell.showItemInFolder(saved.get(id)!) })
 }
 async function fileIdentity(path: string) { try { const s = await lstat(path); return `${s.dev}:${s.ino}:${s.mtimeMs}:${s.size}` } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw error } }
 async function saveResult(id: string, signal: AbortSignal): Promise<VideoSaveResult> {

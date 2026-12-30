@@ -15,9 +15,9 @@ runs:
     - name: Install dependencies
       shell: bash
       run: npm ci
-    - name: Test packaging helpers
+    - name: Run Node tests
       shell: bash
-      run: npm run test:packaging
+      run: npm run test:node
     - name: Verify release version
       if: startsWith(github.ref, 'refs/tags/v')
       shell: bash

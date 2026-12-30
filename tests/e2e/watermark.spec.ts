@@ -264,12 +264,18 @@ test('pointer edits form one undo step, redo and keyboard nudges leave crop lock
   await open(page)
   await button(page, '仅供参考').click()
   await button(page, '居中').click()
-  await expect(button(page, '旋转水印')).toBeVisible()
+  // The diagonal preset already has handles. Wait for the centered layout to paint.
+  const rotate = button(page, '旋转水印')
+  await expect(rotate).toBeVisible()
+  const box = (await preview(page).boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await expect.poll(async () => {
+    const handle = (await rotate.boundingBox())!
+    return Math.abs(handle.x + handle.width / 2 - x)
+  }).toBeLessThan(1)
   const crop = await page.locator('cropper-selection').boundingBox()
   const knob = button(page, '缩放水印')
   const before = (await knob.boundingBox())!
-  const box = (await preview(page).boundingBox())!
-  const x = box.x + box.width / 2, y = box.y + box.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 90, y + 30, { steps: 12 })

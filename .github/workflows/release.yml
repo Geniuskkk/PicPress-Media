@@ -15,7 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/setup-env
-      - run: brew install vips dylibbundler
+      - name: Install libvips and expose its keg-only dependencies
+        run: |
+          brew install vips dylibbundler
+          export PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig:$(brew --prefix mozjpeg)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          pkg-config --cflags vips
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
       - run: npm run typecheck
       - run: npx playwright install chromium
       - run: npm test

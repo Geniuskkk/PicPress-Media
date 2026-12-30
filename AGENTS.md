@@ -97,7 +97,7 @@ npm run smoke:video          # desktop video integration (build Go first)
 - **macOS packaging**: the `verify-sidecar.mjs` Packager `afterCopyExtraResources` hook (before final app signing) uses `dylibbundler` to bundle libvips `.dylib` files into the app bundle, then verifies no external dylib references remain.
 - **HEIF/AVIF**: `prepare-resources.mjs` also collects loadable HEIF modules and codec dependencies on macOS/Windows. Packaged sidecars set `VIPSHOME` and `LIBHEIF_PLUGIN_PATH` to bundled locations. Fedora requires `vips-heif`; Windows builds need MinGW `libheif` explicitly.
 - **Cropper geometry**: keep `selection.precise = true` to preserve source pixels; programmatic centering temporarily enables `image.translatable` because `$center()` uses `$move()`. A ResizeObserver refits the preview while preserving the source crop and export dimensions.
-- **CI**: GitHub Actions workflow in `.github/workflows/release.yml` triggers on `v*.*.*` tags, builds on macos-14 (arm64), windows-latest, ubuntu-22.04 (DEB), and Fedora 44 (RPM), then creates a GitHub Release with all artifacts.
+- **CI**: GitHub Actions workflow in `.github/workflows/release.yml` triggers on `v*.*.*` tags, builds on macos-15 (arm64), windows-latest, ubuntu-22.04 (DEB), and Fedora 44 (RPM), then creates a GitHub Release with all artifacts.
 
 - **Upgrade constraint**: TypeScript is pinned to 6.0.3 because vue-tsc 3.3.13 cannot load the TypeScript 7 compiler internals. Do not bypass this failure with skipLibCheck or legacy-peer-deps.
 - **Batch UI**: calls the single-image API sequentially and creates ZIPs with JSZip; `/api/batch` is a separate server-side API.

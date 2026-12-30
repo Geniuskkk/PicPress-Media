@@ -47,7 +47,7 @@ Tailwind 4 改用官方 Vite 插件、CSS 主题和自定义 dark 变体。Cropp
 
 | 平台 | 格式 | 构建环境 |
 | --- | --- | --- |
-| macOS arm64 | DMG + ZIP | macos-14 |
+| macOS arm64 | DMG + ZIP | macos-15 |
 | Windows x64 | Squirrel Setup.exe、nupkg、RELEASES | windows-latest + MSYS2 UCRT64 |
 | Debian / Ubuntu x64 | DEB | ubuntu-22.04 |
 | Fedora x64 | RPM | Fedora 44 容器 |

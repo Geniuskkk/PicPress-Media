@@ -99,8 +99,8 @@ npm run smoke:video          # desktop video integration (build Go first)
 - **Cropper geometry**: keep `selection.precise = true` to preserve source pixels; programmatic centering temporarily enables `image.translatable` because `$center()` uses `$move()`. A ResizeObserver refits the preview while preserving the source crop and export dimensions.
 - **CI**: GitHub Actions workflow in `.github/workflows/release.yml` triggers on `v*.*.*` tags, builds on macos-15 (arm64), windows-latest, ubuntu-22.04 (DEB), and Fedora 44 (RPM), then creates a GitHub Release with all artifacts.
 
-- **Upgrade constraint**: TypeScript is pinned to 6.0.3 because vue-tsc 3.3.13 cannot load the TypeScript 7 compiler internals. Do not bypass this failure with skipLibCheck or legacy-peer-deps.
-- **Batch UI**: calls the single-image API sequentially and creates ZIPs with JSZip; `/api/batch` is a separate server-side API.
+- **Upgrade constraint**: TypeScript is pinned to 6.0.3 because vue-tsc 3.4.5 cannot load the TypeScript 7 compiler internals. Do not bypass this failure with skipLibCheck or legacy-peer-deps.
+- **Batch UI**: runs up to four concurrent single-image requests per batch and creates ZIPs with JSZip. `/api/batch` is a separate server-side API.
 
 ## Release documentation policy
 

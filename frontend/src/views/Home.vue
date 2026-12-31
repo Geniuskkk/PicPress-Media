@@ -1,63 +1,63 @@
 <template>
-  <div class="flex flex-col items-center justify-center min-h-[calc(100vh-61px)] p-6">
-    <div class="w-full max-w-2xl">
-      <h1 class="text-3xl font-bold text-center mb-2 text-gray-900 dark:text-white">{{ t('home.heading') }}</h1>
-      <p class="text-center text-muted-foreground dark:text-muted-foreground mb-8">{{ t('home.subtitle') }}</p>
+  <main class="flex min-h-[calc(100dvh-61px)] items-center justify-center px-4 sm:px-6 py-5 text-foreground">
+    <div class="flex w-full max-w-3xl flex-col gap-5">
+      <header class="text-center">
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">{{ t('home.heading') }}</h1>
+        <p class="mt-2 text-sm text-muted-foreground">{{ t('home.subtitle') }}</p>
+      </header>
 
-      <!-- Drop Zone -->
       <div
-        class="border-2 border-dashed rounded-2xl p-12 text-center cursor-pointer transition-all"
+        class="drop-zone relative flex flex-col items-center rounded-2xl border-2 border-dashed px-6 py-4 [@media(min-height:700px)]:py-9 transition-colors"
         :class="dragging
-          ? 'border-blue-500 bg-blue-50 dark:bg-blue-950'
-          : 'border-gray-300 dark:border-gray-600 hover:border-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800'"
+          ? 'is-dragging border-primary bg-primary/10'
+          : 'border-primary/35 bg-card hover:border-primary/70 focus-within:border-primary'"
         @dragover.prevent="dragging = true"
-        @dragleave="dragging = false"
+        @dragleave="onDragLeave"
         @drop.prevent="onDrop"
-        @click="chooseImages"
-        @paste.window="onPaste"
       >
-        <div class="flex flex-col items-center gap-3 pointer-events-none">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-14 h-14 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          <div>
-            <p class="text-lg font-medium text-gray-700 dark:text-gray-300">{{ t('home.drop') }}</p>
-            <p class="text-sm text-muted-foreground dark:text-muted-foreground mt-1">{{ t('home.dropHint') }}</p>
-            <p class="text-xs text-muted-foreground dark:text-muted-foreground mt-2">{{ t('home.formats') }}</p>
-          </div>
-        </div>
+        <button
+          type="button"
+          class="flex flex-col items-center rounded-lg after:absolute after:inset-0"
+          @click="chooseImages"
+        >
+          <Images class="drop-icon mb-3 size-12 text-primary" :stroke-width="1.5" aria-hidden="true" />
+          <span class="text-xl font-semibold">{{ t('home.drop') }}</span>
+          <span class="mt-1 text-sm text-muted-foreground">{{ t('home.dropHint', { shortcut }) }}</span>
+        </button>
+        <ImageImport
+          ref="importer" primary class="relative mt-5 justify-center [&>button]:h-9 [&>button]:px-4"
+          @imported="handleSources"
+        >
+          <template #images><ImagePlus aria-hidden="true" /></template>
+          <template #folder><FolderPlus aria-hidden="true" /></template>
+        </ImageImport>
+        <p class="mt-3 text-xs text-muted-foreground">{{ t('home.formats') }}</p>
       </div>
-      <ImageImport ref="importer" class="mt-4" @imported="handleSources" />
 
-      <div class="mt-5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/70 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <p class="text-base font-medium text-gray-800 dark:text-gray-200">{{ t('home.videoTitle') }}</p>
-          <p class="text-sm text-muted-foreground dark:text-muted-foreground mt-1">{{ t('home.videoHint') }}</p>
-        </div>
-        <Button size="sm" variant="default"
-          @click="videoInput?.click()"
-          class="text-sm"
-        >{{ t('home.chooseVideo') }}</Button>
-      </div>
-      <input ref="videoInput" type="file" accept="video/*" class="hidden" @change="onVideoChange" />
+      <section class="flex flex-wrap items-center justify-center gap-2">
+        <h2 class="mr-1 text-sm font-medium text-muted-foreground">{{ t('home.presets') }}</h2>
+        <Button v-for="preset in presets" :key="preset.label" variant="outline" size="sm" class="px-2.5" @click="applyPreset(preset)">
+          {{ t(preset.label) }}
+        </Button>
+      </section>
 
-      <!-- 快捷场景 -->
-      <div class="mt-8">
-        <p class="text-sm font-medium text-muted-foreground dark:text-muted-foreground mb-3 text-center">{{ t('home.presets') }}</p>
-        <div class="flex flex-wrap gap-2 justify-center">
-          <Button size="sm" variant="outline"
-            v-for="preset in presets"
-            :key="preset.label"
-            @click="applyPreset(preset)"
-            class="text-sm"
-          >
-            {{ t(preset.label) }}
-          </Button>
+      <section class="flex items-center gap-4 max-sm:flex-wrap rounded-2xl border bg-card px-5 py-4">
+        <Video class="size-7 shrink-0 text-primary" :stroke-width="1.6" aria-hidden="true" />
+        <div class="flex-1">
+          <h2 class="font-semibold">{{ t('home.videoTitle') }}</h2>
+          <p class="mt-1 text-sm text-muted-foreground">{{ t('home.videoHint') }}</p>
         </div>
-      </div>
+        <Button variant="outline" class="max-sm:w-full" @click="videoInput?.click()">{{ t('home.chooseVideo') }}</Button>
+        <input ref="videoInput" type="file" accept="video/*" class="hidden" @change="onVideoChange" />
+      </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">
+import { useDropHighlight } from '@/lib/useDropHighlight'
+import { FolderPlus, ImagePlus, Images, Video } from '@lucide/vue'
+import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { ref } from 'vue'
@@ -73,7 +73,9 @@ const router = useRouter()
 const store = useImageStore()
 const importer = ref<InstanceType<typeof ImageImport>>()
 const videoInput = ref<HTMLInputElement>()
-const dragging = ref(false)
+const { dragging, onDragLeave } = useDropHighlight()
+const shortcut = /Mac/i.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V'
+useEventListener(window, 'paste', onPaste)
 
 const presets = [
   { label: 'home.idPhoto', ratio: 1, maxSizeKB: 200, format: 'jpg' },
@@ -93,6 +95,7 @@ function onDrop(e: DragEvent) {
 }
 
 function onPaste(e: ClipboardEvent) {
+  if (e.defaultPrevented || document.querySelector('[aria-modal="true"], [role="dialog"]')) return
   const files = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'))
   if (files.length) importer.value?.importFiles(files)
 }
@@ -121,3 +124,9 @@ function applyPreset(preset: typeof presets[0]) {
   chooseImages()
 }
 </script>
+
+<style scoped>
+.drop-icon { transition: translate var(--motion-standard), scale var(--motion-fast); }
+.is-dragging .drop-icon { translate: 0 -4px; }
+.drop-zone button:active .drop-icon { scale: .94; }
+</style>

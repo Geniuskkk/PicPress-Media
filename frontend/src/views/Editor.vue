@@ -1,15 +1,15 @@
 <template>
-  <div class="flex flex-col h-[calc(100vh-61px)]">
+  <div class="flex flex-col h-[calc(100dvh-61px)]">
     <!-- Toolbar -->
-    <div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-      <RouterLink to="/" class="flex items-center gap-1 text-sm text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">
+    <div class="flex items-center justify-between gap-2 px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+      <RouterLink to="/" class="flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
         {{ t('common.back') }}
       </RouterLink>
       <div class="flex items-center gap-2">
-        <span v-if="originalSize" class="text-xs text-muted-foreground">
+        <span v-if="originalSize" class="text-xs tabular-nums text-muted-foreground">
           {{ t('common.original') }} {{ formatSize(originalSize) }}
-          <template v-if="processedSize"> → {{ t('common.processed') }} <span class="text-green-600 dark:text-green-400 font-medium">{{ formatSize(processedSize) }}</span></template>
+          <span v-if="processedSize" class="swap inline-block" role="status"> → {{ t('common.processed') }} <span class="text-green-600 dark:text-green-400 font-medium">{{ formatSize(processedSize) }}</span></span>
         </span>
         <Button size="sm" variant="default"
           @click="download"
@@ -19,9 +19,9 @@
       </div>
     </div>
 
-    <div class="flex flex-1 overflow-hidden">
+    <div class="editor-workspace flex flex-1 overflow-hidden max-md:flex-col">
       <!-- Cropper Canvas -->
-      <div class="flex-1 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-hidden p-4">
+      <div class="flex-1 min-h-0 flex items-center justify-center bg-gray-100 dark:bg-gray-900 overflow-hidden p-4">
         <div ref="cropperHost" :class="{ 'editing-watermark': wm.editing }" class="relative w-full h-full min-w-0 min-h-0">
           <img ref="imgEl" :src="imgSrc" class="max-w-full max-h-full block" style="max-height: calc(100vh - 160px)" @load="initCropper" />
           <WatermarkOverlay v-if="wm.state.enabled && cropperReady" :wm="wm" :crop="crop" :frame="frame" />
@@ -29,19 +29,19 @@
       </div>
 
       <!-- Panel -->
-      <aside class="editor-settings flex w-80 shrink-0 flex-col border-l bg-card">
-        <div class="mx-4 mt-4 mb-1 flex shrink-0 rounded-xl bg-secondary p-1">
+      <aside class="editor-settings flex w-80 shrink-0 flex-col border-l bg-card max-md:w-full max-md:h-[57%] max-md:border-t max-md:border-l-0">
+        <div class="segments mx-4 mt-4 mb-1 shrink-0" :style="{ '--index': Number(wm.editing) }">
           <button v-for="tab in ['basic', 'tab']" :key="tab"
             class="flex h-8 flex-1 items-center justify-center gap-2 rounded-lg text-sm"
-            :class="wm.editing === (tab === 'tab') ? 'bg-card font-semibold shadow-sm' : 'text-muted-foreground'"
+            :class="wm.editing === (tab === 'tab') ? 'text-foreground' : 'text-muted-foreground'"
             :aria-pressed="wm.editing === (tab === 'tab')" @click="wm.editing = tab === 'tab'">
             <SlidersHorizontal v-if="tab === 'basic'" class="size-4" /><Stamp v-else class="size-4" />
             {{ t('wm.' + tab) }}
-            <span v-if="tab === 'tab' && wm.state.enabled" class="size-1.5 rounded-full bg-primary" />
+            <span v-if="tab === 'tab' && wm.state.enabled" class="mark size-1.5 rounded-full bg-primary" />
           </button>
         </div>
-        <div v-show="!wm.editing" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-          <p v-if="watermarkOnly" class="flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-xs font-medium">
+        <div v-show="!wm.editing" class="tool-panel min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+          <p v-if="watermarkOnly" class="reveal flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-xs font-medium">
             <Stamp class="size-4" />{{ t('wm.only') }} · {{ exportFormat.toUpperCase() }}
           </p>
           <!-- 裁剪 -->
@@ -65,10 +65,7 @@
                 @change="applySizePreset(selectedSizePresetId)"
                 class="mt-0.5 w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="">{{ t('common.custom') }}</option>
-                <option v-for="preset in photoSizePresets" :key="preset.id" :value="preset.id">
-                  {{ formatPhotoSizeLabel(preset) }}
-                </option>
+                <PhotoSizeOptions />
               </select>
             </div>
             <div class="mt-2 flex gap-2">
@@ -118,7 +115,7 @@
             </h3>
             <label class="text-xs text-muted-foreground dark:text-muted-foreground">{{ t('common.targetKB') }}</label>
             <Input v-model="maxSizeKB" :disabled="watermarkOnly" :aria-label="t('common.targetKB')" type="number" min="0" class="mt-0.5 w-full" />
-            <label class="text-xs text-muted-foreground dark:text-muted-foreground mt-2 block">{{ t('common.quality') }}: {{ quality }}%</label>
+            <label class="text-xs text-muted-foreground dark:text-muted-foreground mt-2 block tabular-nums">{{ t('common.quality') }}: {{ quality }}%</label>
             <QualitySlider v-model="quality" :disabled="watermarkOnly" :aria-disabled="watermarkOnly" :label="t('common.quality')" />
           </section>
 
@@ -138,12 +135,14 @@
           </section>
 
         </div>
-        <WatermarkPanel v-if="wm.editing" :wm="wm" :frame="frame" class="min-h-0 flex-1 overflow-y-auto" />
+        <WatermarkPanel v-if="wm.editing" :wm="wm" :frame="frame" class="tool-panel min-h-0 flex-1 overflow-y-auto" />
         <footer class="shrink-0 border-t p-4">
           <p v-if="wm.problem || errorMessage" role="alert" class="mb-2 text-sm text-destructive">{{ t(wm.problem || errorMessage) }}</p>
           <Button variant="default" @click="process" :disabled="processing || !cropperReady || !!wm.problem" class="w-full">
-            <FontAwesomeIcon :icon="processing ? faSpinner : faWandMagicSparkles" :spin="processing" aria-hidden="true" />
-            {{ processing ? t('common.processing') : t('editor.process') }}
+            <span :key="String(processing)" class="swap inline-flex items-center gap-2">
+              <FontAwesomeIcon :icon="processing ? faSpinner : faWandMagicSparkles" :spin="processing" aria-hidden="true" />
+              {{ processing ? t('common.processing') : t('editor.process') }}
+            </span>
           </Button>
         </footer>
       </aside>
@@ -152,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import PhotoSizeOptions from '@/features/image/PhotoSizeOptions.vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import QualitySlider from '@/components/QualitySlider.vue'
@@ -169,7 +169,7 @@ import Cropper from 'cropperjs'
 import { useImageStore } from '@/features/image/imageStore'
 import { processImage } from '@/features/image/imageApi'
 import { formatSize } from '@/utils/format'
-import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio, photoSizePresets } from '@/features/image/photoSizes'
+import { findPhotoSizePreset, getPhotoSizeRatio } from '@/features/image/photoSizes'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowRotateLeft, faArrowRotateRight, faArrowsLeftRight, faArrowsRotate, faArrowsUpDown,
@@ -524,6 +524,14 @@ function triggerDownload(url: string, name: string) {
 </script>
 
 <style scoped>
+.tool-panel { transition: opacity var(--motion-fast); }
+@starting-style { .tool-panel { opacity: 0; } }
+@media (560px <= width < 768px) and (height < 560px) {
+  .editor-workspace { flex-direction: row; }
+  .editor-settings { height: 100%; width: min(50%, 320px); }
+  .editor-settings .segments { margin-top: 4px; }
+  .editor-settings footer { padding: 6px; }
+}
 .editing-watermark :deep(cropper-canvas) { pointer-events: none; }
 .editing-watermark :deep(cropper-selection) { visibility: hidden; }
 </style>

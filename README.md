@@ -250,7 +250,7 @@ npm run smoke:video # 真实视频任务、保存取消、10 GB 边界及退出�
 
 应用图标资源已提交到仓库。修改 `build/icon-source.png` 后，安装 ImageMagick 并执行 `npm run build:icons`，统一生成 PNG、ICO、ICNS 和前端图标。普通构建无需 ImageMagick。
 
-TypeScript 暂固定 6.0.3，因为 vue-tsc 3.3.13 不能调用 TypeScript 7 的内部编译器入口。另见 [Forge 迁移记录](docs/MIGRATION.md) 和 [界面设计规范](docs/DESIGN_NOTES.md)。
+TypeScript 暂固定 6.0.3，因为 vue-tsc 3.4.5 不能调用 TypeScript 7 的内部编译器入口。另见 [Forge 迁移记录](docs/MIGRATION.md) 和 [界面设计规范](docs/DESIGN_NOTES.md)。
 
 ### 参与贡献
 

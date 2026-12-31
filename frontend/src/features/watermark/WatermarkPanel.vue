@@ -2,7 +2,7 @@
   <div class="watermark space-y-3 px-4 py-3 text-sm">
     <div class="flex items-center gap-1">
       <label class="mr-auto flex cursor-pointer items-center gap-2 font-semibold">
-        <input v-model="wm.state.enabled" type="checkbox" role="switch" class="toggle" :disabled="!wm.ready" @change="wm.selected = true" />
+        <input v-model="wm.state.enabled" type="checkbox" role="switch" :disabled="!wm.ready" @change="wm.selected = true" />
         {{ t('wm.enable') }}
       </label>
       <Button v-for="action in ['undo','redo']" :key="action" size="icon-sm" variant="ghost" :title="t('wm.' + action)"
@@ -12,14 +12,15 @@
     </div>
     <p v-if="!wm.ready">{{ t('wm.loading') }}</p>
     <template v-else>
-      <div v-if="wm.state.enabled" class="space-y-1">
+      <div v-if="wm.state.enabled" class="reveal space-y-1">
         <label class="flex cursor-pointer items-center gap-2 font-medium">
-          <input v-model="wm.watermarkOnly" type="checkbox" role="switch" class="toggle" aria-describedby="watermark-only-hint" />
+          <input v-model="wm.watermarkOnly" type="checkbox" role="switch" aria-describedby="watermark-only-hint" />
           {{ t('wm.only') }}
         </label>
-        <div v-if="wm.watermarkOnly" class="flex items-center gap-3 pt-1">
+        <div v-if="wm.watermarkOnly" class="reveal flex items-center gap-3 pt-1">
           <label for="watermark-format" class="shrink-0 text-xs font-medium">{{ t('wm.exportFormat') }}</label>
           <select id="watermark-format" v-model="wm.formatChoice" class="min-w-0 flex-1 text-sm" aria-describedby="watermark-only-hint">
+            <SelectValue />
             <option value="original">{{ t('wm.original') }} ({{ (wm.sourceFormat ?? 'png').toUpperCase() }})</option>
             <option v-for="format in formats" :key="format" :value="format">{{ format === 'webp' ? 'WebP' : format.toUpperCase() }}</option>
           </select>
@@ -32,11 +33,11 @@
           <template v-else>{{ t('wm.losslessHint', { format: wm.exportFormat === 'webp' ? 'WebP' : 'PNG' }) }}</template>
         </p>
       </div>
-      <div v-if="wm.state.enabled && (wm.state.layers.length > 1 || !layer.visible)" class="space-y-1">
-        <div v-for="{item, i} in orderedLayers" :key="i" class="flex items-center rounded-lg"
+      <TransitionGroup v-if="wm.state.enabled && (wm.state.layers.length > 1 || !layer.visible)" tag="div" name="layer" class="reveal space-y-1">
+        <div v-for="{item, i} in orderedLayers" :key="layerKey(item)" class="flex items-center rounded-lg transition-colors"
           :class="{ 'bg-primary/10': i === wm.state.index }">
           <Button variant="ghost" size="icon-sm" :aria-label="t(item.visible ? 'wm.hide' : 'wm.show')" @click="item.visible = !item.visible">
-            <Eye v-if="item.visible" /><EyeOff v-else />
+            <Eye v-if="item.visible" class="swap" /><EyeOff v-else class="swap" />
           </Button>
           <button class="h-8 min-w-0 flex-1 truncate text-left" :aria-pressed="i === wm.state.index" @click="wm.select(i)">
             {{ item.kind === 'text' ? item.text || t('wm.text') : item.filename || t('wm.image') }}
@@ -45,8 +46,8 @@
           <Button size="icon-sm" variant="ghost" :title="t('wm.down')" :aria-label="t('wm.down')" :disabled="!i" @click="wm.select(i); wm.reorder(-1)"><ChevronDown /></Button>
           <Button size="icon-sm" variant="ghost" :aria-label="t('wm.remove')" @click="wm.select(i); wm.remove()"><Trash2 /></Button>
         </div>
-      </div>
-      <div v-if="wm.state.enabled" class="segments">
+      </TransitionGroup>
+      <div v-if="wm.state.enabled" class="segments" :style="{ '--index': kinds.indexOf(layer.kind) }">
         <button v-for="kind in kinds" :key="kind" :aria-pressed="layer.kind === kind" @click="switchKind(kind)">
           <Type v-if="kind === 'text'" /><ImageIcon v-else />{{ t('wm.' + kind) }}
         </button>
@@ -61,13 +62,13 @@
             :label="item.label" :layers="item.layers" @click="wm.applyPreset(item.layers[0]!)" />
         </div>
       </div>
-      <div v-if="!wm.state.enabled" class="space-y-3 border-t pt-4">
+      <div v-if="!wm.state.enabled" class="swap space-y-3 border-t pt-4">
         <p class="text-muted-foreground">{{ t('wm.intro') }}</p>
         <Button variant="outline" class="w-full" @click="chooseLogo"><ImageIcon />{{ t('wm.choose') }}</Button>
       </div>
       <template v-else>
         <template v-if="layer.kind === 'text'">
-          <div>
+          <div class="swap">
             <div class="mb-1 flex items-center justify-between">
               <label for="wm-text" class="font-medium">{{ t('wm.content') }}</label>
               <Button variant="ghost" size="icon-sm" :title="t('wm.date')" :aria-label="t('wm.date')" @click="layer.text += (layer.text ? '\n' : '') + '[date]'"><CalendarPlus /></Button>
@@ -90,15 +91,15 @@
           </div>
           <div class="flex items-center justify-between">
             <span>{{ t('wm.color') }}</span>
-            <button v-for="color in colors" :key="color" :aria-label="color" class="grid size-8 place-items-center" @click="layer.color = color">
-              <span class="size-5 rounded-full border border-black/15" :class="{ 'ring-2 ring-primary ring-offset-2 ring-offset-card': layer.color === color }" :style="{ background: color }" />
+            <button v-for="color in colors" :key="color" :aria-label="color" class="pressable grid size-8 place-items-center" @click="layer.color = color">
+              <span class="size-5 transition-shadow rounded-full border border-black/15" :class="{ 'ring-2 ring-primary ring-offset-2 ring-offset-card': layer.color === color }" :style="{ background: color }" />
             </button>
             <input type="color" v-model="layer.color" class="size-8 cursor-pointer" :aria-label="t('wm.color')" />
           </div>
         </template>
-        <div v-else class="space-y-2">
+        <div v-else class="swap space-y-2">
           <p v-if="layer.filename" class="truncate">{{ layer.filename }}</p>
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between">
             <Button variant="outline" @click="chooseLogo"><ImageIcon />{{ t(layer.logo ? 'wm.change' : 'wm.choose') }}</Button>
             <label><input type="checkbox" v-model="layer.wash" />{{ t('wm.wash') }}</label>
           </div>
@@ -106,28 +107,30 @@
         <div class="flex items-center gap-2">
           <span class="mr-auto">{{ t(layer.kind === 'text' ? 'wm.size' : 'wm.logoWidth') }}</span>
           <input v-if="layer.unit !== 'auto'" type="number" min="0.1" :step="layer.unit === 'px' ? 1 : 0.1" v-model.number="layer.size"
-            :aria-label="t(layer.kind === 'text' ? 'wm.size' : 'wm.logoWidth')" class="w-24" />
+            :aria-label="t(layer.kind === 'text' ? 'wm.size' : 'wm.logoWidth')" class="swap w-24" />
           <select :value="layer.unit" :aria-label="t('wm.unit')" @change="convertUnit">
+            <SelectValue />
             <option v-if="layer.kind === 'text'" value="auto">{{ t('wm.auto') }}</option>
             <option value="%">%</option><option value="px">px</option>
           </select>
         </div>
         <div class="space-y-2 border-t pt-3">
           <div class="font-medium">{{ t('wm.layout') }}</div>
-          <div class="segments">
+          <div class="segments" :style="{ '--count': layouts.length, '--index': layouts.indexOf(layer.layout) }">
             <button v-for="mode in layouts" :key="mode" :aria-pressed="layer.layout === mode" @click="setLayout(layer, mode)">{{ t('wm.' + mode) }}</button>
           </div>
-          <div v-if="layer.layout === 'corner'" class="segments">
+          <div v-if="layer.layout === 'corner'" class="segments reveal" :style="{ '--count': corners.length, '--index': corners.indexOf(layer.corner) }">
             <button v-for="corner in corners" :key="corner" :aria-pressed="layer.corner === corner" @click="layer.corner = corner; layer.x = layer.y = null">{{ t('wm.' + corner) }}</button>
           </div>
           <template v-if="layer.layout === 'tile'">
-            <label class="flex items-center justify-between">{{ t('wm.density') }}
+            <label class="reveal flex items-center justify-between">{{ t('wm.density') }}
               <select :value="density" @change="setDensity">
+                <SelectValue />
                 <option v-for="(gap, name) in gaps" :key="name" :value="gap">{{ t('wm.' + name) }}</option>
                 <option value="custom">{{ t('wm.custom') }}</option>
               </select>
             </label>
-            <div v-if="density === 'custom'" class="grid grid-cols-2 gap-2 text-xs">
+            <div v-if="density === 'custom'" class="reveal grid grid-cols-2 gap-2 text-xs">
               <label>{{ t('wm.gapX') }}<input v-model.number="layer.gapX" type="number" min="0" class="mt-1 w-full" /></label>
               <label>{{ t('wm.gapY') }}<input v-model.number="layer.gapY" type="number" min="0" class="mt-1 w-full" /></label>
             </div>
@@ -167,6 +170,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { SelectValue } from '@/components/SelectValue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Bold, Bookmark, CalendarPlus, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Image as ImageIcon, Italic, List, Plus, Redo2, Trash2, Type, Undo2 } from '@lucide/vue'
@@ -181,6 +185,13 @@ const props = defineProps<{ wm: Watermarks; frame: Size }>()
 const { wm } = props
 const { t } = useI18n()
 const layer = computed(() => wm.active)
+// Keys stay with each layer through reordering, without persisting UI ids.
+const layerKeys = new WeakMap<Layer, number>()
+let nextKey = 0
+function layerKey(item: Layer) {
+  if (!layerKeys.has(item)) layerKeys.set(item, ++nextKey)
+  return layerKeys.get(item)!
+}
 const orderedLayers = computed(() => wm.state.layers.map((item, i) => ({ item, i })).reverse())
 const kinds = ['text', 'image'] as const
 const axes = ['x', 'y'] as const
@@ -280,15 +291,12 @@ function normalize(key: 'opacity' | 'angle') {
 }
 </script>
 <style scoped>
+.layer-move { transition: transform var(--motion-standard); }
+.layer-enter-active { transition: opacity var(--motion-fast); }
+.layer-enter-from { opacity: 0; }
 .watermark { background: var(--card); }
-.segments { display: flex; gap: 2px; border-radius: 10px; padding: 3px; background: var(--secondary); }
-.segments button { flex: 1; height: 31px; border-radius: 8px; font-size: 13px; display: flex; justify-content: center; align-items: center; gap: 5px; }
+.segments button { min-height: 31px; line-height: 16px; padding: 2px; border-radius: 8px; font-size: 13px; display: flex; justify-content: center; align-items: center; gap: 5px; }
 .segments svg { width: 16px; }
-.segments button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 4px #0002; font-weight: 600; }
 input[type=number], input[list] { height: 32px; border-radius: 8px; border: 1px solid var(--input); background: var(--background); padding: 0 8px; }
-input[type=checkbox] { vertical-align: middle; margin-right: 6px; }
-input.toggle { appearance: none; width: 34px; height: 21px; border-radius: 14px; padding: 2px; margin: 0; background: var(--muted-foreground); cursor: pointer; }
-.toggle::before { content: ''; display: block; width: 17px; height: 17px; background: white; border-radius: 50%; transition: transform 150ms; }
-.toggle:checked { background: var(--primary); }
-.toggle:checked::before { transform: translateX(13px); }
+input[type=checkbox]:not([role=switch]) { vertical-align: middle; margin-right: 6px; }
 </style>

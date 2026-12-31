@@ -1,6 +1,6 @@
 <template>
-  <button type="button" :title="label" class="min-w-0 rounded-lg text-xs" :aria-label="label">
-    <canvas ref="canvas" width="264" height="164" class="w-full rounded-lg border bg-linear-to-br from-white via-slate-100 to-slate-500 hover:border-primary" />
+  <button type="button" :title="label" class="pressable min-w-0 rounded-lg text-xs" :aria-label="label">
+    <canvas ref="canvas" width="264" height="164" class="w-full rounded-lg border bg-linear-to-br from-white via-slate-100 to-slate-500 transition-colors hover:border-primary" />
     <span class="mt-1 block truncate">{{ label }}</span>
   </button>
 </template>

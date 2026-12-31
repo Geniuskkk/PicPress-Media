@@ -1,0 +1,164 @@
+/* Keep moving surfaces independent of layout. Pointer-driven geometry (crop,
+   watermark and slider positions) deliberately has no interpolation. */
+@layer components {
+  [data-slot="button"], .pressable, .segments button, nav a {
+    transition: background-color var(--motion-fast), color var(--motion-fast),
+      border-color var(--motion-fast), box-shadow var(--motion-fast),
+      opacity var(--motion-fast), scale var(--motion-standard);
+  }
+  :is([data-slot="button"], .pressable, .segments button, nav a):not(:disabled):active {
+    scale: .975;
+    transition-duration: var(--time-press);
+  }
+  :is([data-size^="icon"], .pressable):not(:disabled):active { scale: .93; }
+  nav, .page aside, .page header, .page footer {
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  }
+  [data-slot="slider"], fieldset { transition: opacity var(--motion-fast); }
+  [data-slot="slider-thumb"] {
+    transition: scale var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  [data-slot="slider"]:not([data-disabled]):active [data-slot="slider-thumb"] { scale: 1.1; }
+  input[type="number"], [aria-live], [role="status"] { font-variant-numeric: tabular-nums; }
+
+  @media (forced-colors: none) {
+    input:is([type="checkbox"], [type="radio"]):not([role="switch"]) {
+      appearance: none;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid var(--muted-foreground);
+      border-radius: 5px;
+      cursor: pointer;
+      transition: border-color var(--motion-fast), background-color var(--motion-fast);
+    }
+    input:is([type="checkbox"], [type="radio"]):not([role="switch"]):checked {
+      border-color: var(--primary);
+      background: var(--primary);
+    }
+    input[type="checkbox"]:not([role="switch"])::before, input[type="radio"]::before {
+      content: "";
+      width: 6px;
+      height: 10px;
+      border: solid white;
+      border-width: 0 2px 2px 0;
+      translate: 0 -1px;
+      rotate: 45deg;
+      scale: .6;
+      opacity: 0;
+      transition: scale var(--motion-fast), opacity var(--motion-fast);
+    }
+    input[type="radio"]:not([role="switch"]), input[type="radio"]::before { border-radius: 50%; }
+    input[type="radio"]::before { height: 6px; background: white; translate: none; }
+    input:checked:not([role="switch"])::before { scale: 1; opacity: 1; }
+  }
+
+  input[type="checkbox"][role="switch"] {
+    appearance: none;
+    width: 34px;
+    height: 20px;
+    padding: 2px;
+    border-radius: 12px;
+    background: var(--muted-foreground);
+    cursor: pointer;
+    transition: background-color var(--motion-fast);
+  }
+  input[role="switch"]::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px #0003;
+    transition: transform var(--motion-standard);
+  }
+  input[role="switch"]:checked { background: var(--primary); }
+  input[role="switch"]:checked::before { transform: translateX(14px); }
+  input[role="switch"]:disabled { cursor: default; opacity: .5; }
+
+  .segments {
+    --count: 2;
+    --inset: 3px;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    position: relative;
+    isolation: isolate;
+    padding: var(--inset);
+    border-radius: 11px;
+    background: var(--secondary);
+  }
+  .segments::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: var(--inset) auto var(--inset) var(--inset);
+    width: calc((100% - 2 * var(--inset)) / var(--count));
+    border-radius: 8px;
+    background: var(--card);
+    box-shadow: 0 1px 4px #0002;
+    transform: translateX(calc(var(--index, 0) * 100%));
+    transition: transform var(--motion-standard);
+  }
+  .segments button { font-weight: 500; }
+  .segments button[aria-pressed=true] { font-weight: 600; }
+  .segments button[aria-pressed=false]:hover { color: var(--primary); }
+  nav .segments { --inset: 0px; --count: 3; background: transparent; }
+  nav .segments::before { background: color-mix(in srgb, var(--primary) 10%, transparent); box-shadow: none; }
+
+  /* Replace the old view immediately so there is only one set of file
+     inputs and live regions. Never transform the cropper's coordinate space. */
+  .page { transition: opacity var(--motion-standard); }
+  @starting-style { .page { opacity: .35; } }
+
+  .fade-enter-active, .fade-leave-active { transition: opacity var(--motion-fast); }
+  .fade-enter-from, .fade-leave-to { opacity: 0; }
+  .notice-enter-active { transition: opacity var(--motion-fast), translate var(--motion-standard); }
+  .notice-leave-active { transition: opacity var(--motion-fast), translate var(--motion-fast); }
+  .notice-enter-from, .notice-leave-to { opacity: 0; translate: 0 -5px; }
+
+  .reveal, [role="alert"] { animation: reveal var(--motion-standard); }
+  .swap { animation: fade-in var(--motion-fast); }
+  .mark { animation: mark-in var(--motion-standard); }
+  .progress-fill {
+    transform-origin: left;
+    transition: transform var(--motion-standard);
+  }
+  details::details-content {
+    opacity: 0;
+    transition: opacity var(--motion-fast);
+  }
+  details[open]::details-content { opacity: 1; }
+
+  /* Reka Presence waits for a named exit animation before unmounting. */
+  [data-slot="dialog-overlay"], [data-slot="dialog-content"] {
+    transition: opacity var(--motion-standard), scale var(--motion-standard), background-color var(--motion-fast);
+  }
+  [data-slot="dialog-overlay"][data-state="closed"], [data-slot="dialog-content"][data-state="closed"] {
+    opacity: 0;
+    transition-duration: var(--time-fast);
+    animation: dialog-exit var(--time-fast);
+  }
+  [data-slot="dialog-content"][data-state="closed"] { scale: .98; }
+  @starting-style {
+    [data-slot="dialog-overlay"], [data-slot="dialog-content"] { opacity: 0; }
+    [data-slot="dialog-content"] { scale: .98; }
+  }
+}
+@keyframes dialog-exit { from { pointer-events: none; } to { pointer-events: none; } }
+@keyframes reveal { from { opacity: 0; translate: 0 -3px; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes mark-in { from { opacity: 0; scale: .72; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  :is([data-slot="button"], .pressable, .segments button, nav a, [data-slot="slider-thumb"]) { scale: none !important; }
+  .fade-enter-from, .notice-enter-from { opacity: 1; translate: none; }
+  select::picker(select), select::picker-icon, option::checkmark, details::details-content {
+    transition: none !important;
+    animation: none !important;
+  }
+}

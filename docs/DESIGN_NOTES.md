@@ -14,7 +14,9 @@ Neutral light background #FAFAFA with white surfaces; dark background #171719 wi
 
 ## Motion
 
-Use short 150–200 ms color, focus, press and dialog transitions. Buttons have a slight pressed state; dialogs gently fade and scale. Respect prefers-reduced-motion across components. Avoid motion in the media preview.
+Use the timing tokens in `frontend/src/style.css` and the shared transitions in `motion.css`. Press feedback takes 75 ms, frequent changes and exits take 120 ms, and panel entrances and selection indicators take 180 ms. The active indicator slides to its new position. New views fade in after the previous file inputs and live regions have unmounted.
+
+Keep crop, watermark and slider positions tied directly to input. Animate progress with a left-anchored transform and use tabular figures for live values. Limit selection motion to the active thumbnail so a bulk change stays cheap. Respect `prefers-reduced-motion` for transitions, loading indicators and picker pseudo-elements.
 
 ## Component Rules
 
@@ -22,7 +24,7 @@ Use short 150–200 ms color, focus, press and dialog transitions. Buttons have 
 - Shared control radius: 12 px. Dialogs use a larger 24 px radius and a soft, blurred overlay. Primary buttons use blue; secondary actions use outline or ghost variants.
 - QualitySlider adapts a single numeric quality value to shadcn's array slider model and labels its thumb for keyboard and assistive technology users.
 - AppDialog wraps the shared dialog with a title, focus trapping, Escape dismissal and focus restoration. Set theme on html so teleported dialogs use the selected appearance.
-- Native file inputs keep OS pickers. Native select, radio and checkbox controls use matching theme colors and focus states.
+- Native file inputs keep OS pickers. Selects use the browser’s form and keyboard behavior with a themed `base-select` picker in Electron. Put `SelectValue` first inside a select so long labels truncate independently of the arrow. Browsers without customizable selects retain their native picker.
 - UI copy lives in frontend/src/i18n/messages.ts. English must have the same message shape as Chinese. Store notification data and error keys rather than pretranslated text so language changes update the existing screen.
 - Language defaults to the system locale (Chinese → zh-CN; otherwise English). The language button applies the change immediately, persists the manual choice locally, and updates document metadata without resetting media state.
 - Video uses a flexible preview area and a 340 px scrolling settings panel. Keep source information, compression mode, dimensions, audio, and output settings in that order; reveal track and bitrate controls only when relevant.

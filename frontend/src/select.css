@@ -1,0 +1,119 @@
+/* Keep form bindings, type-ahead, focus and dismissal in the browser. */
+@layer components {
+  select {
+    min-width: 0;
+    min-height: 2.25rem;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    padding: 6px 12px;
+    background-color: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px #00000004;
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  select:enabled:not(:open):hover { border-color: var(--muted-foreground); }
+  select:focus-visible, select:open {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent);
+  }
+  select > button { display: none; }
+
+  @supports (appearance: base-select) {
+    select, select::picker(select) { appearance: base-select; }
+    select { align-items: center; gap: 8px; }
+    select > button, selectedcontent {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: start;
+    }
+    selectedcontent .photo-dimensions { display: none; }
+    select::picker-icon {
+      content: "";
+      flex: none;
+      width: 12px;
+      height: 12px;
+      margin-inline-start: auto;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.75 4 6 8.25 10.25 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+      transition: rotate var(--motion-standard);
+    }
+    select:open::picker-icon { rotate: 180deg; }
+
+    select::picker(select) {
+      position-area: bottom span-all;
+      justify-self: anchor-center;
+      position-try-fallbacks: flip-block;
+      position-try-order: most-block-size;
+      margin: 6px 10px;
+      max-width: min(27rem, 100vw - 20px);
+      max-height: min(22rem, 50dvh - 30px);
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent) transparent;
+      padding: 5px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      color: var(--popover-foreground);
+      background: var(--popover);
+      box-shadow: 0 10px 32px #0002, 0 2px 6px #0001;
+      font-size: 14px;
+      line-height: 20px;
+      pointer-events: none;
+      opacity: 0;
+      scale: .985;
+      transition: opacity var(--motion-fast), scale var(--motion-fast),
+                  display var(--motion-fast) allow-discrete, overlay var(--motion-fast) allow-discrete;
+    }
+    select:open::picker(select) {
+      pointer-events: auto;
+      opacity: 1;
+      scale: 1;
+      transition-duration: var(--time-standard);
+      @starting-style { opacity: 0; scale: .985; }
+    }
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 34px;
+      border-radius: 9px;
+      padding: 6px 10px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      transition: background-color var(--motion-fast);
+    }
+    select option::checkmark {
+      content: "";
+      flex: none;
+      width: 7px;
+      height: 12px;
+      margin: 0 3px 3px;
+      border: solid var(--primary);
+      border-width: 0 2px 2px 0;
+      rotate: 45deg;
+    }
+    select option:checked::checkmark { animation: mark-in var(--motion-fast); }
+    select option:checked { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+    select option:hover, select option:focus-visible { background: var(--accent); outline: none; }
+    select option:focus-visible { box-shadow: inset 0 0 0 1px var(--ring); }
+    .photo-dimensions {
+      margin-inline-start: auto;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    @media (pointer: coarse) { select option { min-height: 44px; } }
+    @media (width < 440px) {
+      option:has(.photo-dimensions) { display: grid; grid-template-columns: auto 1fr; row-gap: 0; }
+      select option::checkmark { grid-row: span 2; }
+      .photo-dimensions { margin-inline-start: 0; }
+    }
+  }
+}

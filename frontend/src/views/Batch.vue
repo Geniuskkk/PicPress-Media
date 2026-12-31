@@ -1,27 +1,26 @@
 <template>
   <div
-    class="flex flex-col h-[calc(100vh-61px)] relative"
-    @dragover.prevent="pageDragging = true"
-    @dragleave.self="pageDragging = false"
+    class="flex flex-col h-[calc(100dvh-61px)] relative"
+    @dragover.prevent="dragging = true"
+    @dragleave="onDragLeave"
     @drop.prevent="onPageDrop"
   >
     <!-- Drag overlay -->
-    <div
-      v-if="pageDragging"
-      class="absolute inset-0 z-50 flex items-center justify-center bg-blue-500/20 border-2 border-dashed border-blue-500 pointer-events-none"
-    >
-      <div class="text-center">
-        <Images class="mx-auto size-16 text-primary" :stroke-width="1.5" aria-hidden="true" />
-        <p class="mt-3 text-lg font-semibold text-blue-600 dark:text-blue-400">{{ t('batch.drop') }}</p>
+    <Transition name="fade">
+      <div v-if="dragging" class="absolute inset-0 z-50 grid place-items-center bg-primary/10 border-2 border-dashed border-primary pointer-events-none text-center">
+        <div class="reveal">
+          <Images class="mx-auto size-16 text-primary" :stroke-width="1.5" aria-hidden="true" />
+          <p class="mt-3 text-lg font-semibold text-blue-600 dark:text-blue-400">{{ t('batch.drop') }}</p>
+        </div>
       </div>
-    </div>
+    </Transition>
     <div class="workspace">
       <main class="relative flex min-w-0 min-h-0 flex-1 flex-col bg-muted/25">
         <header class="flex shrink-0 items-center gap-2 px-4 py-3" :class="{ 'border-b bg-background': items.length }">
           <Button variant="ghost" size="sm" class="h-9 px-1 text-muted-foreground" as-child>
             <RouterLink to="/" :aria-label="t('common.back')" :title="t('common.back')"><ChevronLeft />{{ t('common.back') }}</RouterLink>
           </Button>
-          <div :class="items.length ? 'min-w-0' : 'empty-import'">
+          <div :class="items.length ? 'min-w-0' : 'empty-import swap'">
             <template v-if="!items.length">
               <Images class="mb-5 size-14 text-primary" :stroke-width="1.4" aria-hidden="true" />
               <h1 class="text-xl font-semibold">{{ t('batch.empty') }}</h1>
@@ -33,67 +32,67 @@
               <template #folder><FolderPlus /></template>
             </ImageImport>
           </div>
-          <select :value="store.batchView" :aria-label="t('batch.view')" class="ml-auto shrink-0 pr-2 text-sm" @change="changeView">
+          <select :value="store.batchView" :aria-label="t('batch.view')" class="ml-auto shrink-0 text-sm" @change="changeView">
+            <SelectValue />
             <option value="flat">{{ t('common.flat') }}</option>
             <option value="folders">{{ t('common.folders') }}</option>
           </select>
           <Button v-if="items.length" :variant="allReady ? 'default' : 'outline'" :disabled="!allReady || downloading || processing" @click="downloadAll"
             :title="t('batch.downloadAll')" :aria-label="downloading ? t('batch.packing') : t('batch.downloadAll')">
-            <Download />
+            <LoaderCircle v-if="downloading" class="animate-spin" /><Download v-else />
             <span class="download-label">{{ downloading ? t('batch.packing') : t('batch.downloadAll') }}</span>
             <span class="download-short">{{ t('common.allImages') }}</span>
           </Button>
         </header>
-        <p v-if="message" role="status" class="px-4 py-2 text-sm text-amber-700 dark:text-amber-400">{{ t(message) }}</p>
+        <p v-if="message" role="status" class="reveal px-4 py-2 text-sm text-amber-700 dark:text-amber-400">{{ t(message) }}</p>
         <div v-if="!items.length" class="mx-5 mb-5 flex-1 rounded-2xl border-2 border-dashed border-input/75"></div>
-        <div v-else class="flex min-h-0 flex-1">
-          <aside v-if="store.batchView === 'folders'" :aria-label="t('batch.tree')" class="tree shrink-0 space-y-1 overflow-auto border-r bg-background p-2">
+        <div v-else class="swap batch-content flex min-h-0 flex-1">
+          <aside v-if="store.batchView === 'folders'" :aria-label="t('batch.tree')" class="tree reveal shrink-0 space-y-1 overflow-auto border-r bg-background p-2">
             <Button size="sm" class="w-full justify-start" :variant="activeFolder === null ? 'secondary' : 'ghost'" @click="activeFolder = null">
               <Images />{{ t('common.allImages') }}
             </Button>
             <Button size="sm" v-if="hasLooseImages" class="w-full justify-start" :variant="activeFolder === '' ? 'secondary' : 'ghost'" @click="activeFolder = ''">{{ t('common.loose') }}</Button>
             <FolderTree :nodes="folderTree" :selected="activeFolder" @select="activeFolder = $event" />
           </aside>
-          <div class="collection flex min-w-0 flex-1 flex-col">
+          <div class="collection flex min-h-0 min-w-0 flex-1 flex-col">
             <div class="selection-tools flex shrink-0 items-center gap-1 px-4 py-2 text-sm">
               <div class="mr-auto min-w-0">
                 <p v-if="filtered" class="truncate font-medium" :title="activeFolder || t('common.loose')">
                   {{ activeFolder || t('common.loose') }} · {{ visibleItems.length }}
                 </p>
                 <p class="tabular-nums" :class="filtered ? 'text-xs text-muted-foreground' : 'font-medium'">
-                  {{ t('batch.count', { count: items.length }) }}<template v-if="selectedIndices.size">{{ t('batch.selected', { count: selectedIndices.size }) }}</template>
+                  {{ t('batch.count', { count: items.length }) }}<span v-if="selectedIndices.size" class="swap">{{ t('batch.selected', { count: selectedIndices.size }) }}</span>
                 </p>
               </div>
               <Button v-if="visibleItems.length" size="sm" variant="ghost" :aria-label="t('batch.selectAll')" :title="t('batch.selectVisible')" @click="selectAll">
                 <ListChecks /><span class="select-label">{{ filtered ? t('batch.selectVisible') : t('batch.selectAll') }}</span>
               </Button>
-              <template v-if="selectedIndices.size">
+              <div v-if="selectedIndices.size" class="swap flex items-center gap-1">
                 <Button size="icon-sm" variant="ghost" :title="t('batch.clear')" :aria-label="t('batch.clear')" @click="clearSelection"><X /></Button>
                 <Button size="icon-sm" variant="ghost" :title="t('batch.delete')" :aria-label="t('batch.delete')" :disabled="processing || downloading" class="hover:text-destructive" @click="deleteSelected"><Trash2 /></Button>
                 <Button size="sm" variant="outline" :disabled="!selectedReady || downloading || processing"
                   :title="t('batch.downloadSelected')" :aria-label="downloading ? t('batch.packing') : t('batch.downloadSelected')" @click="downloadSelected">
-                  <Download />
+                  <LoaderCircle v-if="downloading" class="animate-spin" /><Download v-else />
                   <span class="download-label">{{ downloading ? t('batch.packing') : t('batch.downloadSelected') }}</span>
                   <span class="download-short">{{ t('batch.selection') }}</span>
                 </Button>
-              </template>
+              </div>
             </div>
             <div class="gallery min-h-0 flex-1 overflow-y-auto px-4 pb-4">
               <p v-if="!visibleItems.length" class="py-12 text-center text-sm text-muted-foreground">{{ t('batch.noDirect') }}</p>
               <div class="grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-3">
                 <div v-for="{ item, index: i } in visibleItems" :key="item.id"
-                  class="relative overflow-hidden rounded-xl border-2 bg-card text-sm shadow-xs transition-colors"
-                  :class="selectedIndices.has(i) ? 'border-primary' : 'border-transparent hover:border-input'">
+                  v-memo="[i, selectedIndices.has(i), item.status, item.status === 'done' && (processing || downloading), filtered, locale]"
+                  class="thumbnail relative overflow-hidden rounded-xl border-2 bg-card text-sm shadow-xs">
                   <button type="button" class="block w-full text-left after:absolute after:inset-0 focus-visible:outline-offset-[-3px]"
                     :aria-label="item.relativePath" :aria-pressed="selectedIndices.has(i)"
                     :title="item.relativePath" @click="toggleSelect(i, $event)">
                     <img :src="item.preview" :alt="item.file.name" loading="lazy" class="aspect-square w-full bg-muted object-cover" />
                     <span class="block truncate px-2 pt-1.5">{{ item.file.name }}</span>
-                    <span v-if="selectedIndices.has(i)" class="absolute right-2 top-2 rounded-full bg-primary p-1 text-white ring-2 ring-white"><Check class="size-3.5" /></span>
                   </button>
                   <div class="flex h-8 items-center gap-2 px-2 text-xs">
                     <span v-if="!filtered && parentDirectory(item.relativePath)" class="truncate text-muted-foreground">{{ parentDirectory(item.relativePath).split('/').pop() }}</span>
-                    <span class="ml-auto shrink-0" :class="{
+                    <span class="ml-auto shrink-0 tabular-nums transition-colors" :class="{
                       'text-muted-foreground': item.status === 'pending',
                       'text-blue-700 dark:text-blue-400': item.status === 'processing',
                       'text-green-700 dark:text-green-400': item.status === 'done',
@@ -120,13 +119,13 @@
             <label class="field">
               {{ t('common.photoSize') }}
               <select v-model="selectedSizePresetId" :title="presetTitle" @change="applyBatchSizePreset">
-                <option value="">{{ t('common.custom') }}</option>
-                <option v-for="preset in photoSizePresets" :key="preset.id" :value="preset.id">{{ formatPhotoSizeLabel(preset) }}</option>
+                <PhotoSizeOptions />
               </select>
             </label>
             <label class="field">
               {{ t('common.ratio') }}
               <select v-model="batchRatio" @change="markCustomSize">
+                <SelectValue />
                 <option :value="undefined">{{ t('common.free') }}</option>
                 <option v-if="presetRatio && presetRatio !== 1" :value="presetRatio">{{ t('batch.preset') }}</option>
                 <option :value="1">1:1</option>
@@ -149,6 +148,7 @@
             <label class="field">
               {{ t('common.outputFormat') }}
               <select v-model="batchFormat">
+                <SelectValue />
                 <option value="jpg">JPG</option>
                 <option value="png">PNG</option>
                 <option value="webp">WebP</option>
@@ -177,11 +177,11 @@
           </section>
         </div>
         <footer>
-          <p v-if="filtered || selectedIndices.size" class="mb-2 text-center text-xs text-muted-foreground">{{ t('batch.scope') }}</p>
+          <p v-if="filtered || selectedIndices.size" class="swap mb-2 text-center text-xs text-muted-foreground">{{ t('batch.scope') }}</p>
           <Button class="w-full" :variant="pendingCount || processing ? 'default' : 'secondary'" @click="processAll" :disabled="processing || downloading || !pendingCount">
             <LoaderCircle v-if="processing" class="animate-spin" />
-            <Check v-else-if="items.length && !pendingCount" />
-            {{ processLabel }}
+            <Check v-else-if="items.length && !pendingCount" class="mark" />
+            <span :key="String(processing)" class="swap tabular-nums">{{ processLabel }}</span>
           </Button>
         </footer>
       </aside>
@@ -203,12 +203,15 @@
 </template>
 
 <script setup lang="ts">
+import { useDropHighlight } from '@/lib/useDropHighlight'
+import { SelectValue } from '@/components/SelectValue'
+import PhotoSizeOptions from '@/features/image/PhotoSizeOptions.vue'
 import { Check, ChevronLeft, Download, FolderPlus, ImagePlus, Images, ListChecks, LoaderCircle, Scaling, SlidersHorizontal, Trash2, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import QualitySlider from '@/components/QualitySlider.vue'
 import { Input } from '@/components/ui/input'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import JSZip from 'jszip'
 import ImageImport from '@/features/image/ImageImport.vue'
@@ -220,9 +223,9 @@ import { formatSize } from '@/utils/format'
 import { readLayout, writePreference } from '@/features/image/batchPreferences'
 import { exportPaths, parentDirectory, type ImageSource } from '@/features/image/batchFiles'
 import { buildFolderTree } from '@/features/batch/folderTree'
-import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio, photoSizePresets } from '@/features/image/photoSizes'
+import { findPhotoSizePreset, formatPhotoSizeLabel, getPhotoSizeRatio } from '@/features/image/photoSizes'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const store = useImageStore()
 interface BatchItem extends ImageSource {
@@ -234,8 +237,8 @@ interface BatchItem extends ImageSource {
 }
 const items = ref<BatchItem[]>([])
 const importer = ref<InstanceType<typeof ImageImport>>()
-const pageDragging = ref(false)
-const selectedIndices = ref<Set<number>>(new Set())
+const { dragging, onDragLeave } = useDropHighlight()
+const selectedIndices = shallowRef<Set<number>>(new Set())
 const lastClickedIndex = ref<number | null>(null)
 const activeFolder = ref<string | null>(null)
 const message = ref('')
@@ -293,7 +296,7 @@ function appendSources(sources: ImageSource[]) {
   syncSources()
 }
 function onPageDrop(event: DragEvent) {
-  pageDragging.value = false
+  dragging.value = false
   if (processing.value || downloading.value) {
     message.value = 'batch.wait'
     return
@@ -330,6 +333,8 @@ function deleteSelected() {
   clearSelection()
   if (activeFolder.value !== null && !items.value.some(item => parentDirectory(item.relativePath) === activeFolder.value || item.relativePath.startsWith(activeFolder.value + '/'))) activeFolder.value = null
 }
+const BATCH_CONCURRENCY = 4
+
 async function processAll() {
   if (processing.value || downloading.value) return
   processing.value = true
@@ -341,8 +346,10 @@ async function processAll() {
     quality: batchQuality.value,
     maxSizeKB: batchMaxKB.value || 0,
   }
-  try {
-    for (const item of items.value) {
+  // Workers share one iterator so each free slot takes the next image in import order.
+  const queue = items.value.values()
+  async function runWorker() {
+    for (const item of queue) {
       if (item.status === 'done') continue
       item.status = 'processing'
       try {
@@ -353,6 +360,9 @@ async function processAll() {
         item.status = 'done'
       } catch { item.status = 'error' }
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: BATCH_CONCURRENCY }, runWorker))
   } finally { processing.value = false }
 }
 let previousLimit = 300
@@ -430,6 +440,28 @@ async function exportZip() {
 </script>
 
 <style scoped>
+/* Only animate the card being interacted with. Bulk actions update the
+   entire selection without starting hundreds of simultaneous animations. */
+.thumbnail { border-color: transparent; }
+.thumbnail [data-slot="button"] { transition: color var(--motion-fast); }
+.thumbnail:hover { border-color: var(--input); }
+.thumbnail:has(> button[aria-pressed=true]) { border-color: var(--primary); }
+.thumbnail > button::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+  background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 4 4L19 6' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat;
+  opacity: 0;
+  scale: .72;
+}
+.thumbnail > button[aria-pressed=true]::before { opacity: 1; scale: 1; }
+.thumbnail:is(:hover, :focus-within) { transition: border-color var(--motion-fast); }
+.thumbnail > button:is(:hover, :focus)::before { transition: scale var(--motion-standard), opacity var(--motion-fast); }
 .workspace { display: flex; height: 100%; min-height: 0; }
 .empty-import {
   position: absolute;
@@ -448,6 +480,12 @@ async function exportZip() {
 @container (width < 620px) {
   .selection-tools .select-label, .selection-tools .download-label { display: none; }
   .selection-tools .download-short { display: inline; }
+}
+@container (width < 440px) {
+  .selection-tools { min-height: 56px; }
+  .selection-tools p { font-size: 12px; line-height: 16px; }
+  .selection-tools .download-short { display: none; }
+  .selection-tools [data-slot="button"] { width: 32px; padding-inline: 0; }
 }
 @media (width < 1080px) {
   header .download-label { display: none; }
@@ -484,28 +522,7 @@ async function exportZip() {
   font-size: 14px;
   text-overflow: ellipsis;
 }
-.field select { padding-right: 8px; }
-.field input[role=switch] {
-  appearance: none;
-  cursor: pointer;
-  width: 32px;
-  height: 20px;
-  border-radius: 10px;
-  padding: 2px;
-  background: var(--muted-foreground);
-  transition: background-color 150ms;
-}
-.field input[role=switch]:checked { background: var(--primary); }
-.field input[role=switch]::before {
-  content: '';
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: white;
-  transition: transform 150ms;
-}
-.field input[role=switch]:checked::before { transform: translateX(12px); }
+
 .settings-body { flex: 1; min-height: 0; overflow-y: auto; padding-inline: 20px; }
 .settings .compression { border-top: 1px solid var(--border); }
 .settings h2, .full-width { grid-column: 1/-1; }
@@ -513,5 +530,24 @@ async function exportZip() {
 @media (height < 680px) {
   .settings section { padding-block: 14px; row-gap: 10px; }
   .settings footer { padding-block: 12px; }
+}
+@media (width < 960px) {
+  header { flex-wrap: wrap; padding-inline: 12px; }
+  header .download-label, header .download-short { display: none; }
+  .import-actions :deep(button) { padding-inline: 8px; }
+  .tree { width: 140px; }
+  .selection-tools { padding-inline: 10px; }
+  .gallery { padding-inline: 10px; }
+}
+@media (width < 800px) {
+  .workspace { flex-direction: column; overflow-y: auto; }
+  main { flex: none; height: clamp(340px, 52dvh, 520px); }
+  main:has(.gallery) { height: clamp(480px, 66dvh, 620px); }
+  .settings { width: 100%; border-left: 0; border-top: 1px solid var(--border); }
+  .settings-body { flex: none; }
+  .batch-content { flex-direction: column; }
+  .tree { width: 100%; max-height: 96px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .empty-import { text-align: center; }
+  header .min-w-0 { order: 1; width: 100%; }
 }
 </style>

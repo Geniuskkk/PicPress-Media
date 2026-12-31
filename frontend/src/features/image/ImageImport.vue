@@ -4,16 +4,16 @@
     <Button size="sm" variant="outline" :disabled="busy || disabled" @click="folderInput?.click()"><slot name="folder" />{{ t('imports.folder') }}</Button>
     <input ref="fileInput" type="file" accept="image/*" multiple class="hidden" @change="onFiles" />
     <input ref="folderInput" type="file" webkitdirectory multiple class="hidden" @change="onFiles" />
-    <p v-if="summary" role="status" class="text-xs text-muted-foreground" :class="{ 'sr-only': quietSuccess && cleanImport }">{{ summary }}</p>
-    <AppDialog :open="phase !== 'idle'" :title="phase === 'scan' ? t('imports.scanning') : phase === 'empty' ? t('imports.empty') : t('imports.confirm')" @close="cancel">
-      <p v-if="phase === 'scan'" role="status" class="text-sm">{{ t('imports.found', { count: found }) }}</p>
+    <p v-if="summary" role="status" class="swap text-xs text-muted-foreground" :class="{ 'sr-only': quietSuccess && cleanImport }">{{ summary }}</p>
+    <AppDialog :open="busy && (phase !== 'scan' || showScan)" :title="displayPhase === 'scan' ? t('imports.scanning') : displayPhase === 'empty' ? t('imports.empty') : t('imports.confirm')" @close="cancel">
+      <p v-if="displayPhase === 'scan'" role="status" class="tabular-nums text-sm">{{ t('imports.found', { count: found }) }}</p>
       <template v-else>
-        <p class="text-sm mb-3">{{ t('imports.summary', { count: pending?.sources.length ?? 0, skipped: pending?.skipped ?? 0, images: t('common.images', { count: pending?.sources.length ?? 0 }), files: t('common.otherFiles', { count: pending?.skipped ?? 0 }) }) }}</p>
-        <template v-if="pending?.unreadable.length">
-          <p class="text-sm text-amber-600 dark:text-amber-400">{{ t('imports.unreadable', { count: pending.unreadable.length }) }}</p>
-          <ul class="max-h-28 overflow-auto text-xs mt-2"><li v-for="path in pending.unreadable" :key="path">{{ path }}</li></ul>
+        <p class="swap text-sm mb-3">{{ t('imports.summary', { count: review.count, skipped: review.skipped, images: t('common.images', { count: review.count }), files: t('common.otherFiles', { count: review.skipped }) }) }}</p>
+        <template v-if="review.unreadable.length">
+          <p class="text-sm text-amber-600 dark:text-amber-400">{{ t('imports.unreadable', { count: review.unreadable.length }) }}</p>
+          <ul class="max-h-28 overflow-auto text-xs mt-2"><li v-for="path in review.unreadable" :key="path">{{ path }}</li></ul>
         </template>
-        <fieldset v-if="showLayout && phase !== 'empty'" class="mt-4 space-y-3">
+        <fieldset v-if="showLayout && displayPhase !== 'empty'" class="mt-4 space-y-3">
           <legend class="text-sm font-medium mb-2">{{ t('imports.layout') }}</legend>
           <label class="flex gap-2"><input v-model="layout" type="radio" value="flat" name="import-layout" />{{ t('common.flat') }}</label>
           <label class="flex gap-2"><input v-model="layout" type="radio" value="folders" name="import-layout" />{{ t('common.folders') }}</label>
@@ -22,8 +22,8 @@
         </fieldset>
       </template>
       <template #footer>
-        <Button size="sm" variant="outline" @click="cancel">{{ phase === 'empty' ? t('common.close') : t('common.cancel') }}</Button>
-        <Button size="sm" variant="default" v-if="phase === 'review'" @click="commit">{{ t('imports.confirm') }}</Button>
+        <Button size="sm" variant="outline" @click="cancel">{{ displayPhase === 'empty' ? t('common.close') : t('common.cancel') }}</Button>
+        <Button size="sm" variant="default" v-if="displayPhase === 'review'" @click="commit">{{ t('imports.confirm') }}</Button>
       </template>
     </AppDialog>
   </div>
@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppDialog from '@/components/AppDialog.vue'
 import { useImageStore } from './imageStore'
 import { readPreference, writePreference } from './batchPreferences'
@@ -45,8 +45,25 @@ const fileInput = ref<HTMLInputElement>()
 const folderInput = ref<HTMLInputElement>()
 const phase = ref<'idle' | 'scan' | 'review' | 'empty'>('idle')
 const busy = computed(() => phase.value !== 'idle')
+// Most local selections finish before a dialog would be useful. Only slow
+// scans need a progress window. Review and empty states open immediately.
+const showScan = ref(false)
+watch(phase, (value, _, onCleanup) => {
+  showScan.value = false
+  if (value !== 'scan') return
+  const timer = setTimeout(() => { showScan.value = true }, 120)
+  onCleanup(() => clearTimeout(timer))
+})
 const found = ref(0)
 const pending = ref<ImportResult>()
+// Keep the final text in place while the dialog fades, without holding files.
+const displayPhase = computed<'scan' | 'review' | 'empty'>(previous =>
+  phase.value === 'idle' ? previous ?? 'scan' : phase.value)
+const review = computed<{ count: number; skipped: number; unreadable: string[] }>(previous => {
+  const result = pending.value
+  if (!result) return previous ?? { count: 0, skipped: 0, unreadable: [] }
+  return { count: result.sources.length, skipped: result.skipped, unreadable: result.unreadable }
+})
 const cleanImport = computed(() => {
   const notice = store.importSummary
   return notice && !('error' in notice) && !notice.skipped && !notice.unreadable

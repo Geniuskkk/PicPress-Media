@@ -4,35 +4,59 @@
       <!-- On macOS the traffic-light buttons (close/minimise/fullscreen) float over
            the window at x≈16 and span ~74 px. Add left padding so they don't overlap. -->
       <nav
-        class="shrink-0 border-b border-gray-200 dark:border-gray-700 h-[61px] flex items-center justify-between"
-        :class="isMacOS ? 'pl-24 pr-4' : 'px-4'"
-        style="-webkit-app-region: drag; user-select: none;"
+        class="flex h-[61px] shrink-0 items-center justify-between border-b bg-card pr-2 sm:pr-4 select-none"
+        :class="isMacOS ? 'pl-24' : 'pl-3 sm:pl-5'"
+        style="-webkit-app-region: drag"
       >
-        <RouterLink to="/" style="-webkit-app-region: no-drag" class="flex items-center gap-2 font-bold text-lg text-blue-600 dark:text-blue-400">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
-          PicPress Media
+        <RouterLink to="/" style="-webkit-app-region: no-drag" class="flex items-center gap-2 rounded-lg text-lg font-semibold tracking-tight text-foreground">
+          <span class="size-8 bg-[url('@/assets/icon.png')] bg-contain" aria-hidden="true"></span>
+          <span class="max-sm:sr-only">PicPress Media</span>
         </RouterLink>
-        <div class="flex items-center gap-1.5" style="-webkit-app-region: no-drag">
-          <RouterLink to="/" class="text-sm text-gray-600 dark:text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">{{ t('nav.image') }}</RouterLink>
-          <RouterLink to="/batch" class="text-sm text-gray-600 dark:text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">{{ t('nav.batch') }}</RouterLink>
-          <RouterLink to="/video" class="text-sm text-gray-600 dark:text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">{{ t('nav.video') }}</RouterLink>
+        <div class="flex items-center gap-1" style="-webkit-app-region: no-drag">
+          <div class="segments" :style="{ '--index': activeIndex }">
+            <RouterLink
+              v-for="(item, index) in navigation"
+              :key="item.to"
+              :to="item.to"
+              :title="t(item.label)"
+              class="flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium max-sm:w-11 max-sm:px-2"
+              :class="index === activeIndex
+                ? 'text-blue-700 dark:text-blue-300'
+                : 'text-gray-600 hover:bg-accent hover:text-foreground dark:text-gray-300'"
+            >
+              <component :is="item.icon" class="size-4" aria-hidden="true" />
+              <span class="max-sm:sr-only">{{ t(item.label) }}</span>
+            </RouterLink>
+          </div>
+          <span class="mx-1 h-5 border-l" aria-hidden="true"></span>
           <SettingsDialog />
         </div>
       </nav>
       <div class="flex-1 overflow-y-auto">
-        <RouterView />
+        <RouterView class="page" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Image, Images, Video } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import SettingsDialog from '@/features/settings/SettingsDialog.vue'
 import { isDark } from '@/features/settings/appearance'
-import { RouterLink, RouterView } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 const { t } = useI18n()
+
+const navigation = [
+  { to: '/', label: 'nav.image', icon: Image },
+  { to: '/batch', label: 'nav.batch', icon: Images },
+  { to: '/video', label: 'nav.video', icon: Video },
+]
+
+const route = useRoute()
+const activeIndex = computed(() => Math.max(0, navigation.findIndex(item => item.to === route.path)))
 
 // Detect macOS inside Electron (traffic-light buttons need extra nav padding)
 const isMacOS =

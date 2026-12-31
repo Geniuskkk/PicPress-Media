@@ -7,19 +7,19 @@
       </div>
       <h3 class="mb-2 mt-5 text-sm font-semibold">{{ t('wm.mine') }}</h3>
       <p v-if="!wm.templates.length" class="text-sm text-muted-foreground">{{ t('wm.empty') }}</p>
-      <div v-for="(item, i) in wm.templates" :key="item.name" class="flex items-center gap-2 border-t py-2 text-sm">
+      <div v-for="(item, i) in wm.templates" :key="item.name" class="flex flex-wrap items-center gap-2 border-t py-2 text-sm">
         <PresetTile class="w-24 shrink-0" :layers="item.layers" :label="item.name" @click="apply(item)" />
         <Button variant="ghost" class="ml-auto" size="sm" @click="edit('rename', i)">{{ t('wm.rename') }}</Button>
         <Button variant="ghost" size="sm" :disabled="!wm.state.enabled || !!wm.problem" @click="edit('overwrite', i)">{{ t('wm.overwrite') }}</Button>
         <Button variant="ghost" size="icon-sm" :aria-label="t('wm.remove')" @click="edit('remove', i)"><Trash2 /></Button>
       </div>
     </template>
-    <form v-else id="wm-library" class="text-sm" @submit.prevent="confirm">
+    <form v-else id="wm-library" class="swap text-sm" @submit.prevent="confirm">
       <label v-if="mode === 'save' || mode === 'rename'" class="grid gap-2">
         {{ t('wm.name') }}<Input v-model="name" maxlength="80" autofocus required />
       </label>
       <p v-else>{{ t(mode === 'remove' ? 'wm.deleteHint' : 'wm.overwriteHint', { name }) }}</p>
-      <p v-if="duplicate" class="mt-2 text-destructive">{{ t('wm.nameTaken') }}</p>
+      <p v-if="duplicate" class="reveal mt-2 text-destructive">{{ t('wm.nameTaken') }}</p>
     </form>
     <p v-if="wm.storageError" role="alert" class="text-sm text-destructive">{{ t(wm.storageError) }}</p>
     <template #footer>

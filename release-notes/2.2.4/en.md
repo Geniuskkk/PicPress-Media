@@ -12,6 +12,10 @@
 - Fixed a thin transparent border that could appear when cropping right up to an image edge, including after rotating or flipping the image. Transparent and semitransparent areas in the source are preserved.
 - The app icon and navigation links in the title bar no longer respond to dragging, so you won't accidentally drag a local file link onto your desktop while moving the window.
 
+### Software updates
+
+- PicPress Media now uses your system proxy settings when checking for updates, loading release notes, and downloading installers.
+
 ### Smaller downloads
 
 - Each platform now bundles a single pair of FFmpeg and FFprobe binaries built for its architecture, both updated to **9.0.2**. Videos are still processed locally, with no extra tools to install.

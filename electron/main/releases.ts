@@ -1,3 +1,4 @@
+import { net } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, readFile, rename, unlink } from 'node:fs/promises'
@@ -60,7 +61,7 @@ export function parseRelease(data: GitHubRelease, extension?: string): Release {
 }
 
 export async function latestRelease(signal: AbortSignal) {
-  const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+  const response = await net.fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'PicPress-Media' },
   })
@@ -73,7 +74,7 @@ export async function releaseNotes(release: Release, language: string) {
   const file = language === 'zh-CN' ? 'zh-CN' : 'en'
   try {
     const url = `https://raw.githubusercontent.com/${repo}/v${release.version}/release-notes/${release.version}/${file}.md`
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) })
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(6000) })
     if (res.ok) return (await res.text()).slice(0, 65536).trim() || release.body
   } catch { /* The release body is available offline. */ }
   return release.body
@@ -107,7 +108,7 @@ export async function downloadInstaller(version: string, asset: Asset, destinati
   const timer = setTimeout(() => timeout.abort(), 45000)
   const stop = AbortSignal.any([signal, timeout.signal])
   try {
-    const response = await fetch(`${releasesURL}/download/v${version}/${asset.name}`, { signal: stop })
+    const response = await net.fetch(`${releasesURL}/download/v${version}/${asset.name}`, { signal: stop })
     if (!response.ok || !response.body) throw new Error('Download unavailable')
     const hash = createHash('sha256')
     let bytes = 0, lastBytes = 0, last = performance.now()

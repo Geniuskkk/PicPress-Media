@@ -8,6 +8,7 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+# Forge runs smoke:package on each packaged app before making installers.
 jobs:
   build-mac:
     runs-on: macos-15
@@ -21,17 +22,12 @@ jobs:
           export PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig:$(brew --prefix mozjpeg)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           pkg-config --cflags vips
           echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/ffmpeg-mac
       - run: npm run typecheck
       - run: npx playwright install chromium
       - run: npm test
       - run: npm run make -- --platform=darwin --arch=arm64
-      - run: npm run smoke:package
       - run: npm run smoke:electron
-      - name: Verify bundled signatures
-        run: |
-          BIN="out/PicPress Media-darwin-arm64/PicPress Media.app/Contents/Resources/bin"
-          codesign --verify --verbose=4 "$BIN/picpress"
-          find "$BIN" -name '*.dylib' -exec codesign --verify --verbose=4 {} \;
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: mac-dist
@@ -63,8 +59,12 @@ jobs:
           "CC=gcc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "CGO_ENABLED=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - run: npm run typecheck
+      - name: Cache the pinned Windows archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/ffmpeg-win
+          key: ffmpeg-win-x64-${{ hashFiles('scripts/windows-media.mjs') }}
       - run: npm run make -- --platform=win32 --arch=x64
-      - run: npm run smoke:package
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: win-dist
@@ -83,9 +83,9 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y libvips-dev fakeroot dpkg libnss3 libatk-bridge2.0-0 libgtk-3-0
+      - uses: ./.github/actions/ffmpeg-linux
       - run: npm run typecheck
       - run: npm run make -- --platform=linux --arch=x64 --targets=deb
-      - run: npm run smoke:package
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: deb-dist
@@ -105,8 +105,8 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: ./.github/actions/setup-env
       - run: npm run typecheck
+      - uses: ./.github/actions/ffmpeg-linux
       - run: npm run make -- --platform=linux --arch=x64 --targets=rpm
-      - run: npm run smoke:package
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: rpm-dist

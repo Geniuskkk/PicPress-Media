@@ -108,3 +108,27 @@ test('10 GB input boundary is checked before transfer and unsupported HDR is blo
   await expect(page.getByRole('alert')).toContainText('Dolby Vision')
   await expect(page.getByRole('button', { name: 'Compress video', exact: true })).toBeDisabled()
 })
+
+test('replacing a video updates the collapsed original FPS and its option', async ({ page }) => {
+  await openVideo(page)
+  const fps = page.locator('#video-fps')
+  await expect(fps.locator('selectedcontent')).toContainText('29.97 fps')
+  await mockVideoInput(page, { ...videoInfo, fps: 59.94, frameRate: '60000/1001' })
+  await page.locator('input[accept="video/*"]').setInputFiles({ name: 'next.mp4', mimeType: 'video/mp4', buffer: Buffer.from('next') })
+  await expect(fps.locator('option:checked')).toContainText('59.94 fps')
+  await expect(fps.locator('selectedcontent')).toContainText('59.94 fps')
+  await expect(fps).toHaveValue('0')
+})
+
+test('MOV is available after reopening and stays selected for the next input', async ({ page }) => {
+  await openVideo(page)
+  const format = page.getByLabel('Output format', { exact: true })
+  await format.selectOption('webm')
+  await expect(page.getByText('VP9 + Opus', { exact: true })).toBeVisible()
+  await format.selectOption('mov')
+  await expect(page.getByText('H.264 + AAC', { exact: true })).toBeVisible()
+  await page.goto('/')
+  await page.reload()
+  await openVideo(page)
+  await expect(format).toHaveValue('mov')
+})

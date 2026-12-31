@@ -8,7 +8,7 @@
         :class="isMacOS ? 'pl-24' : 'pl-3 sm:pl-5'"
         style="-webkit-app-region: drag"
       >
-        <RouterLink to="/" style="-webkit-app-region: no-drag" class="flex items-center gap-2 rounded-lg text-lg font-semibold tracking-tight text-foreground">
+        <RouterLink draggable="false" to="/" style="-webkit-app-region: no-drag" class="flex items-center gap-2 rounded-lg text-lg font-semibold tracking-tight text-foreground">
           <span class="size-8 bg-[url('@/assets/icon.png')] bg-contain" aria-hidden="true"></span>
           <span class="max-sm:sr-only">PicPress Media</span>
         </RouterLink>
@@ -18,6 +18,7 @@
               v-for="(item, index) in navigation"
               :key="item.to"
               :to="item.to"
+              draggable="false"
               :title="t(item.label)"
               class="flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium max-sm:w-11 max-sm:px-2"
               :class="index === activeIndex

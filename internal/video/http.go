@@ -254,6 +254,9 @@ func (a *API) serveMedia(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if strings.HasSuffix(strings.ToLower(entry.name), ".mov") {
+		w.Header().Set("Content-Type", "video/quicktime")
+	}
 	if r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": entry.name}))
 	}
@@ -293,7 +296,11 @@ func (a *API) sendFile(w http.ResponseWriter, r *http.Request, path, name, forma
 		writeError(w, fault("notFound", err))
 		return
 	}
-	w.Header().Set("Content-Type", "video/"+format)
+	contentType := "video/" + format
+	if format == "mov" {
+		contentType = "video/quicktime"
+	}
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
 	http.ServeContent(w, r, name, st.ModTime(), file)
@@ -308,8 +315,8 @@ func (a *API) legacy(w http.ResponseWriter, r *http.Request) {
 	}
 	defer a.Manager.ReleaseInput(input.ID)
 	p := DefaultParams()
-	if fields["format"] == "webm" {
-		p.Format = "webm"
+	if format := fields["format"]; format == "webm" || format == "mov" {
+		p.Format = format
 	}
 	if q, e := strconv.Atoi(fields["quality"]); e == nil {
 		p.Quality = q

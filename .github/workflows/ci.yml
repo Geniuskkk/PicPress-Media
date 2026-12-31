@@ -15,7 +15,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-env
@@ -30,6 +30,9 @@ jobs:
 
       - name: Build frontend
         run: npm run build:web
+
+      - uses: ./.github/actions/ffmpeg-linux
+      - run: npm run build:media
 
       - name: Test Go
         run: go test ./...

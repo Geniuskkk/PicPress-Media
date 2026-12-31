@@ -1,0 +1,36 @@
+name: Prepare macOS FFmpeg
+description: Restore or compile the native FFmpeg pair and its shared libraries.
+runs:
+  using: composite
+  steps:
+    - name: Install codec dependencies and identify the native build
+      id: build
+      shell: bash
+      run: |
+        brew install pkgconf x264 libvpx opus dav1d zimg zvbi xz gettext libpng
+        fingerprint=$(bash scripts/build-ffmpeg-mac.sh --cache-key)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+        echo "prefix=ffmpeg-${{ runner.os }}-${{ runner.arch }}-$fingerprint-" >> "$GITHUB_OUTPUT"
+
+    # Only match an identical build. A unique suffix lets a repaired entry
+    # supersede a damaged immutable cache without saving again on a valid hit.
+    - name: Restore FFmpeg binaries
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: .cache/ffmpeg-mac/${{ steps.build.outputs.fingerprint }}
+        key: ${{ steps.build.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.build.outputs.prefix }}
+
+    - name: Verify restored files or compile from source
+      id: prepare
+      shell: bash
+      run: bash scripts/build-ffmpeg-mac.sh --warm-cache
+
+    - name: Save new FFmpeg binaries
+      if: steps.prepare.outputs.rebuilt == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: .cache/ffmpeg-mac/${{ steps.build.outputs.fingerprint }}
+        key: ${{ steps.build.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}

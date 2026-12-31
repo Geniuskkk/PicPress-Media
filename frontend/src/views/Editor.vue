@@ -446,6 +446,39 @@ function flip(dir: 'h' | 'v') {
     dir === 'h' ? -c : c, dir === 'v' ? -d : d, e, f)
 }
 
+// Keep drag geometry precise. Quantize once in the rotated source's pixel
+// grid, then clamp the whole rectangle so rounding never exposes the canvas.
+function renderCrop(target: { width: number; height: number }) {
+  const image = imgEl.value
+  const bounds = imageBounds()
+  const matrix = cropper?.getCropperImage()?.$getTransform()
+  if (!image || !matrix || !bounds?.width || !bounds.height) throw new Error('Missing crop source')
+
+  // The editor allows only quarter turns and reflections. Removing the preview
+  // scale yields a signed permutation, with no trigonometric rounding at edges.
+  const scale = imageScale()
+  const [a, b, c, d] = matrix.slice(0, 4).map(n => Math.round(n / scale)) as [number, number, number, number]
+  const width = b ? image.naturalHeight : image.naturalWidth
+  const height = b ? image.naturalWidth : image.naturalHeight
+  const w = Math.min(width, sourceFrame.value.width)
+  const h = Math.min(height, sourceFrame.value.height)
+  const x = Math.max(0, Math.min(width - w, Math.round((crop.value.x - bounds.x) * width / bounds.width)))
+  const y = Math.max(0, Math.min(height - h, Math.round((crop.value.y - bounds.y) * height / bounds.height)))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = target.width
+  canvas.height = target.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+  ctx.save()
+  ctx.scale(canvas.width / w, canvas.height / h)
+  ctx.translate(-x, -y)
+  ctx.transform(a, b, c, d, a < 0 || c < 0 ? width : 0, b < 0 || d < 0 ? height : 0)
+  ctx.drawImage(image, 0, 0)
+  ctx.restore() // Watermark layers use output coordinates.
+  return canvas
+}
+
 async function process() {
   const selection = cropper?.getCropperSelection()
   if (!store.currentFile || !selection || !cropperReady.value || processing.value || wm.problem) return
@@ -464,16 +497,7 @@ async function process() {
     maxSizeKB: maxSizeKB.value || 0,
   }
   try {
-    const canvas = await selection.$toCanvas(watermarkOnly.value ? {
-      // Keep the scale exactly 1:1. Cropper fits the aspect ratio before canvas
-      // dimensions are truncated, so e.g. a rotated 800px edge can become 799px.
-      width: selection.width / imageScale(),
-      beforeDraw(ctx, target) {
-        if (target.width !== size.width) target.width = size.width
-        if (target.height !== size.height) target.height = size.height
-        ctx.imageSmoothingEnabled = false
-      },
-    } : layers.length ? size : sourceFrame.value)
+    const canvas = renderCrop(layers.length ? size : sourceFrame.value)
     if (layers.length) {
       try {
         await composite(canvas, layers, size)

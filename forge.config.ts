@@ -5,9 +5,10 @@ import { MakerSquirrel } from '@electron-forge/maker-squirrel'
 import { MakerDeb } from '@electron-forge/maker-deb'
 import { MakerRpm } from '@electron-forge/maker-rpm'
 import { VitePlugin } from '@electron-forge/plugin-vite'
+import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
-import { prepareResources } from './scripts/prepare-resources.mjs'
-import verifySidecar from './scripts/verify-sidecar.mjs'
+import { prepareResources, prepareDevelopmentMedia } from './scripts/prepare-resources.mjs'
+import verifySidecar, { signMacApplication } from './scripts/verify-sidecar.mjs'
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -16,30 +17,45 @@ const config: ForgeConfig = {
     appBundleId: 'com.picpress.media',
     appCategoryType: 'public.app-category.graphics-design',
     icon: resolve('build/icon'),
-    // Vite bundles the renderer but the main process keeps these npm packages
-    // external. Include node_modules, then let Packager prune devDependencies.
-    ignore: (path) => !!path && !/^\/(?:\.vite(?:\/|$)|node_modules(?:\/|$)|third-party(?:\/|$)|package\.json$|LICENSE$)/.test(path),
-    asar: { unpackDir: 'node_modules/{ffmpeg-static,ffprobe-static}' },
-    extraResource: [resolve('.forge-resources/bin'), resolve('build/icon.icns'), resolve('build/icon.ico'), resolve('build/icons')],
-    // Runs after resources are copied and BEFORE Packager signs the app.
+    // Keep the app's .vite build, but exclude npm caches.
+    // Packager prunes the remaining devDependencies.
+    ignore: (path) => {
+      if (/^\/node_modules\/\./.test(path)) return true
+      return !!path && !/^\/(?:\.vite(?:\/|$)|node_modules(?:\/|$)|third-party(?:\/|$)|package\.json$|LICENSE$)/.test(path)
+    },
+    asar: true,
+    extraResource: [
+      resolve('.forge-resources/bin'),
+      resolve(process.platform === 'win32' ? 'build/icon.ico'
+        : process.platform === 'darwin' ? 'build/icons/1024x1024.png' : 'build/icons/512x512.png'),
+    ],
+    // Rewrite native dependencies before signing the finished application.
     afterCopyExtraResources: [async ({ buildPath, platform }) => {
       const resources = platform === 'darwin'
         ? join(buildPath, 'PicPress Media.app', 'Contents', 'Resources')
         : join(buildPath, 'resources')
       await verifySidecar(resources, platform)
     }],
-    ...(process.env.APPLE_SIGNING_IDENTITY ? {
-      osxSign: {
-        identity: process.env.APPLE_SIGNING_IDENTITY,
-        optionsForFile: () => ({ entitlements: resolve('build/entitlements.mac.plist'), hardenedRuntime: true }),
-      },
-    } : {}),
   },
   hooks: {
-    generateAssets: async (_config, platform, arch) => prepareResources(platform, arch),
+    preStart: async () => {
+      await prepareDevelopmentMedia()
+      execFileSync(process.execPath, ['scripts/build-go.mjs'], { stdio: 'inherit' })
+    },
+    prePackage: async (_config, platform, arch) => prepareResources(platform, arch),
+    postPackage: async (_config, { outputPaths, platform }) => {
+      for (const directory of outputPaths) {
+        if (platform === 'darwin') signMacApplication(join(directory, 'PicPress Media.app'))
+        execFileSync(process.execPath, ['tests/smoke/smoke-package.mjs', directory], { stdio: 'inherit' })
+      }
+    },
   },
   makers: [
-    new MakerDMG({ icon: resolve('build/icon.icns') }),
+    new MakerDMG({
+      icon: resolve('build/icon.icns'),
+      // @ts-expect-error appdmg accepts ULMO (macOS 10.15+), absent in electron-installer-dmg's type.
+      format: 'ULMO',
+    }),
     new MakerZIP({}, ['darwin']),
     new MakerSquirrel({ name: 'picpress_media', setupIcon: resolve('build/icon.ico') }),
     new MakerDeb({ options: {

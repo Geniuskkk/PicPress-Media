@@ -37,7 +37,7 @@ The Editor uses CropperJS 2 to export its selection at source resolution as loss
 - Writes uploaded file to a temp dir, runs ffmpeg, reads output back
 - When `max_size_mb > 0`: probes video duration with ffprobe, calculates target bitrate (`(MB * 8192) / duration_seconds`), uses `-b:v` with VBV bufsize for MP4
 - When no size target: uses CRF encoding (quality slider maps to CRF 40 down to ~18)
-- MP4: H.264 (libx264) + AAC, WebM: VP9 (libvpx-vp9) + Opus
+- MP4 and MOV: H.264 (libx264) + AAC, WebM: VP9 (libvpx-vp9) + Opus
 
 ## Commands
 
@@ -47,11 +47,11 @@ npm ci
 npm start                    # Forge: compile Go + start Electron/Vite
 npm run typecheck            # Electron/config and Vue types
 npm run build:web            # standalone renderer build
+npm run build:media          # prepare verified media tools for standalone Go video tests
 npm run build:go             # optional standalone Go compilation
 npm run package              # Forge application directory in out/
 npm run make                 # Forge installers in out/make/
 npm run dist:mac             # macOS arm64 DMG + ZIP (on arm64 Mac)
-npm run dist:mac:x64          # macOS x64 (on Intel Mac)
 npm run dist:win             # Windows x64 Squirrel
 npm run dist:linux           # Linux x64 DEB/RPM, use --targets for one maker
 npx playwright install chromium
@@ -91,10 +91,10 @@ npm run smoke:video          # desktop video integration (build Go first)
 - **macOS window behavior**: clicking red ✕ hides the window (app stays in Dock); `Cmd+Q` quits. `window-all-closed` does NOT quit on macOS. The `before-quit` event sets `isQuitting = true` so the close handler knows this is a real quit.
 - **Hash routing**: `createWebHashHistory()` is required because the packaged app loads `file://.../index.html` where HTML5 history mode would break.
 - **API base URL**: in Electron, the preload script reads `--api-port=N` from `process.argv` and exposes it via `contextBridge`. The clients in `features/image/imageApi.ts` and `features/video/videoApi.ts` use this port in Electron and the Vite proxy in browser development.
-- **ffmpeg/ffprobe resolution**: in development, uses the `ffmpeg-static` / `ffprobe-static` npm packages. In production, the Go sidecar reads `FFMPEG_PATH` / `FFPROBE_PATH` env vars set by Electron's `startSidecar()`.
+- **ffmpeg/ffprobe resolution**: `shared/media-tools.mjs` resolves the native pair under `sidecar-bin/media` in development and `resources/bin` in production. Electron passes both paths to Go. Keep the FFmpeg source version and checksum in `scripts/ffmpeg-source.sh`, the Windows archive and digest in `scripts/windows-media.mjs`, and tool build IDs in `scripts/media-tools.mjs` in sync. Forge runs package smoke tests before creating installers.
 - **CGO required**: the Go sidecar depends on `bimg` (C bindings to libvips), so cross-compilation is not supported. macOS and Windows builds must happen on their respective OS.
 - **Forge**: `forge.config.ts` configures Vite main/preload/renderer builds. Main/preload output is CommonJS (`.vite/build/main.cjs`, `preload.cjs`); config files are ESM. All dependencies and the lockfile live at the root.
-- **macOS packaging**: the `verify-sidecar.mjs` Packager `afterCopyExtraResources` hook (before final app signing) uses `dylibbundler` to bundle libvips `.dylib` files into the app bundle, then verifies no external dylib references remain.
+- **macOS packaging**: the `verify-sidecar.mjs` Packager `afterCopyExtraResources` hook (before final app signing) uses `dylibbundler` to bundle libvips `.dylib` files into the app bundle, then verifies no external dylib references remain. The macOS package uses the FFmpeg shared libraries in `bin/fflib`, built from verified source. Check README prerequisites. Forge signs the finished bundle in postPackage. Packaging does not run signature or size verification.
 - **HEIF/AVIF**: `prepare-resources.mjs` also collects loadable HEIF modules and codec dependencies on macOS/Windows. Packaged sidecars set `VIPSHOME` and `LIBHEIF_PLUGIN_PATH` to bundled locations. Fedora requires `vips-heif`; Windows builds need MinGW `libheif` explicitly.
 - **Cropper geometry**: keep `selection.precise = true` to preserve source pixels; programmatic centering temporarily enables `image.translatable` because `$center()` uses `$move()`. A ResizeObserver refits the preview while preserving the source crop and export dimensions.
 - **CI**: GitHub Actions workflow in `.github/workflows/release.yml` triggers on `v*.*.*` tags, builds on macos-15 (arm64), windows-latest, ubuntu-22.04 (DEB), and Fedora 44 (RPM), then creates a GitHub Release with all artifacts.

@@ -1,6 +1,6 @@
 import { execFileSync } from 'child_process'
-import { existsSync, readdirSync } from 'fs'
-import { basename, dirname, join, relative } from 'path'
+import { existsSync, readdirSync, statSync } from 'fs'
+import { basename, dirname, join, relative, resolve } from 'path'
 
 function listMachODependencies(file) {
   const output = execFileSync('otool', ['-L', file], { encoding: 'utf8' })
@@ -52,28 +52,30 @@ function removeDuplicateRpaths(files) {
   }
 }
 
-function signBundledMachOFiles(files) {
-  for (const file of files) {
-    execFileSync('codesign', ['--force', '--sign', '-', file], { stdio: 'inherit' })
-  }
+function signMacCode(file) {
+  const identity = process.env.APPLE_SIGNING_IDENTITY
+  const args = ['--force', '--sign', identity || '-', '--options', 'runtime',
+    identity ? '--timestamp' : '--timestamp=none']
+  if (file.endsWith('.app')) args.push('--entitlements', resolve('build/entitlements.mac.plist'))
+  execFileSync('codesign', [...args, file], { stdio: 'inherit' })
 }
 
-function assertValidCodeSignatures(files) {
-  const invalid = []
-
-  for (const file of files) {
-    try {
-      execFileSync('codesign', ['--verify', '--verbose=4', file], { stdio: 'pipe' })
-    } catch (error) {
-      invalid.push(
-        `${file}\n${String(error instanceof Error ? error.message : error)}`
-      )
+// @electron/osx-sign always runs a verification pass. Sign nested code
+// inside-out after Packager finishes updating the Electron framework.
+export function signMacApplication(app) {
+  function signNestedCode(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        signNestedCode(path)
+        if (/\.(app|framework|xpc)$/.test(entry.name)) signMacCode(path)
+      } else if (entry.isFile() && (/\.(dylib|node)$/.test(entry.name) || (statSync(path).mode & 0o111))) {
+        signMacCode(path)
+      }
     }
   }
-
-  if (invalid.length > 0) {
-    throw new Error(`Bundled macOS sidecar contains invalid code signatures:\n${invalid.join('\n\n')}`)
-  }
+  signNestedCode(join(app, 'Contents', 'Frameworks'))
+  signMacCode(app)
 }
 
 function assertBundledDependenciesExist(files, executableDir) {
@@ -129,7 +131,8 @@ function assertNoExternalMacLibraries(files) {
 
 function bundleMacSidecarLibraries(resourcesDir, sidecarPath) {
   const binDir = join(resourcesDir, 'bin')
-  const modules = listDylibs(binDir)
+  const imageLibs = join(binDir, 'lib')
+  const modules = existsSync(imageLibs) ? listDylibs(imageLibs) : []
 
   try {
     execFileSync(
@@ -162,12 +165,14 @@ function bundleMacSidecarLibraries(resourcesDir, sidecarPath) {
 
   const copiedLibraries = listDylibs(binDir)
 
-  const bundledFiles = [sidecarPath, ...copiedLibraries]
+  const executables = [sidecarPath, join(binDir, 'ffmpeg'), join(binDir, 'ffprobe')]
+  const bundledFiles = [...executables, ...copiedLibraries]
   removeDuplicateRpaths(bundledFiles)
   assertNoExternalMacLibraries(bundledFiles)
   assertBundledDependenciesExist(bundledFiles, binDir)
-  signBundledMachOFiles([...copiedLibraries, sidecarPath])
-  assertValidCodeSignatures(bundledFiles)
+  // Strip local symbols only in the staged copy, before signing. Keep exported plugin entry points.
+  execFileSync('strip', ['-x', '-S', ...copiedLibraries], { stdio: 'inherit' })
+  for (const file of [...copiedLibraries, ...executables]) signMacCode(file)
 }
 
 export default async function verifySidecar(resourcesDir, platform) {

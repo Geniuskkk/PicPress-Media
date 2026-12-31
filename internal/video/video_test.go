@@ -29,14 +29,21 @@ func binaries(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	arch := runtime.GOARCH
-	if arch == "amd64" {
-		arch = "x64"
+	bin := os.Getenv("PIC_PRESS_TEST_BIN_DIR")
+	tool := func(name string) string {
+		if bin != "" {
+			return filepath.Join(bin, name+ext)
+		}
+		return filepath.Join(root, "sidecar-bin", "media", name+ext)
 	}
-	ffmpeg := filepath.Join(root, "node_modules", "ffmpeg-static", "ffmpeg"+ext)
-	ffprobe := filepath.Join(root, "node_modules", "ffprobe-static", "bin", runtime.GOOS, arch, "ffprobe"+ext)
-	if _, err := os.Stat(ffmpeg); err != nil {
-		t.Skip("bundled ffmpeg not installed")
+	ffmpeg, ffprobe := tool("ffmpeg"), tool("ffprobe")
+	for _, path := range []string{ffmpeg, ffprobe} {
+		if _, err := os.Stat(path); err != nil {
+			if bin != "" {
+				t.Fatal(err)
+			}
+			t.Skipf("run npm run build:media before video tests: %v", err)
+		}
 	}
 	t.Setenv("FFMPEG_PATH", ffmpeg)
 	t.Setenv("FFPROBE_PATH", ffprobe)
@@ -184,13 +191,14 @@ func TestRotationAndHDR(t *testing.T) {
 	}
 	for _, transfer := range []string{"smpte2084", "arib-std-b67"} {
 		hdr := filepath.Join(t.TempDir(), "hdr.mkv")
-		generate(t, "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10", "-t", "0.5", "-c:v", "ffv1", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", hdr)
+		generate(t, "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10", "-t", "0.5", "-c:v", "ffv1", "-vf",
+			"format=yuv420p10le,setparams=color_primaries=bt2020:colorspace=bt2020nc:color_trc="+transfer, hdr)
 		input, err = m.RegisterPath(context.Background(), hdr)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if input.Info.HDR == "" {
-			t.Fatal("HDR undetected")
+		if want := map[string]string{"smpte2084": "pq", "arib-std-b67": "hlg"}[transfer]; input.Info.HDR != want {
+			t.Fatalf("expected %s HDR, got %q", want, input.Info.HDR)
 		}
 		value = complete(t, m, input.ID, p)
 		if value.Result.Info.HDR != "" {
@@ -292,6 +300,23 @@ func TestAPIAuthorizationRangeAndLegacyStreaming(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 206 || len(data) != 16 {
 		t.Fatalf("Range failed: %d %d", resp.StatusCode, len(data))
+	}
+	p := DefaultParams()
+	p.Format = "mov"
+	value := complete(t, m, input.ID, p)
+	output := value.Result
+	if !strings.HasSuffix(output.Name, ".mov") || output.Info.VideoCodec != "h264" ||
+		len(output.Info.Audio) != 1 || output.Info.Audio[0].Codec != "aac" {
+		t.Fatalf("MOV output: %+v", output)
+	}
+	for _, route := range []string{output.PreviewURL, "/api/video/jobs/" + value.ID + "/file"} {
+		resp := request("GET", route, "", "session", "", "null")
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "video/quicktime" ||
+			len(data) < 12 || string(data[4:12]) != "ftypqt  " {
+			t.Fatalf("expected QuickTime at %s, got %d %v", route, resp.StatusCode, resp.Header)
+		}
 	}
 	var form bytes.Buffer
 	writer := multipart.NewWriter(&form)

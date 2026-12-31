@@ -1,6 +1,6 @@
 export const MAX_VIDEO_BYTES = 10_000_000_000
 export type VideoMode = 'quality' | 'size' | 'bitrate'
-export type VideoFormat = 'mp4' | 'webm'
+export type VideoFormat = 'mp4' | 'mov' | 'webm'
 export interface AudioTrack { index: number; codec: string; language: string; title: string; channels: number; bitrate: number; default: boolean }
 export interface VideoInfo {
   name: string; size: number; duration: number; width: number; height: number

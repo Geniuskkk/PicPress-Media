@@ -45,7 +45,7 @@ func buildArgs(inputPath, outputPath string, info Info, p Params, videoK int) []
 	} else {
 		args = append(args, "-an")
 	}
-	if p.Format == "mp4" {
+	if p.Format != "webm" {
 		preset := map[string]string{"fast": "veryfast", "standard": "medium", "slow": "slow"}[p.Speed]
 		args = append(args, "-c:v", "libx264", "-preset", preset)
 	} else {
@@ -59,7 +59,7 @@ func buildArgs(inputPath, outputPath string, info Info, p Params, videoK int) []
 		}
 	} else {
 		args = append(args, "-b:v", fmt.Sprintf("%dk", max(1, videoK)))
-		if p.Format == "mp4" {
+		if p.Format != "webm" {
 			args = append(args, "-maxrate", fmt.Sprintf("%dk", max(1, videoK)), "-bufsize", fmt.Sprintf("%dk", max(2, videoK*2)))
 		}
 	}
@@ -87,7 +87,7 @@ func buildArgs(inputPath, outputPath string, info Info, p Params, videoK int) []
 			args = append(args, "-metadata:s:a:0", "language="+audio.Language)
 		}
 	}
-	if p.Format == "mp4" {
+	if p.Format != "webm" {
 		args = append(args, "-movflags", "+faststart")
 	}
 	return append(args, "-progress", "pipe:1", "-nostats", outputPath)

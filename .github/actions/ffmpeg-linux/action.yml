@@ -1,0 +1,24 @@
+name: Prepare Linux FFmpeg dependencies
+description: Install build dependencies for the pinned FFmpeg and x264 sources on Debian and Fedora.
+runs:
+  using: composite
+  steps:
+    - name: Install native codec and build packages
+      id: native
+      shell: bash
+      run: |
+        if command -v dnf >/dev/null; then
+          dnf install -y curl-minimal ca-certificates tar xz bzip2 nasm patchelf gcc-c++ make pkgconf-pkg-config \
+            libvpx-devel opus-devel zimg-devel libaom-devel zlib-devel bzip2-devel xz-devel
+        else
+          sudo apt-get install -y curl ca-certificates xz-utils bzip2 build-essential nasm patchelf pkg-config \
+            libvpx-dev libopus-dev libzimg-dev libaom-dev zlib1g-dev libbz2-dev liblzma-dev
+        fi
+        fingerprint=$(bash scripts/build-ffmpeg-linux.sh --cache-key)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+    - name: Cache native Linux media tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: .cache/ffmpeg-linux/${{ steps.native.outputs.fingerprint }}
+        key: ffmpeg-linux-x64-${{ steps.native.outputs.fingerprint }}

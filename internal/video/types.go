@@ -86,7 +86,7 @@ func (p Params) Validate(info Info) error {
 	if p.Mode != "quality" && p.Mode != "size" && p.Mode != "bitrate" {
 		return fault("invalidSettings", nil)
 	}
-	if p.Format != "mp4" && p.Format != "webm" {
+	if p.Format != "mp4" && p.Format != "mov" && p.Format != "webm" {
 		return fault("invalidSettings", nil)
 	}
 	if p.Quality < 1 || p.Quality > 100 || !finite(p.MaxSizeMB) || !finite(p.BitrateMbps) || !finite(p.FPS) {

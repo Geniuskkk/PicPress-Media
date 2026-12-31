@@ -1,6 +1,6 @@
 {
   "name": "picpress-media",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "PicPress Media — Image & Video Desktop App",
   "author": {
     "name": "kk",
@@ -16,6 +16,7 @@
     "test": "playwright test",
     "test:node": "node --test \"tests/node/*.test.mjs\"",
     "test:packaging": "node --test tests/node/prepare-resources.test.mjs tests/node/maker-config.test.mjs",
+    "build:media": "node --input-type=module -e \"import { prepareDevelopmentMedia } from './scripts/prepare-resources.mjs'; await prepareDevelopmentMedia()\"",
     "build:go": "node scripts/build-go.mjs",
     "build:go:arm64": "node scripts/build-go.mjs --arch arm64",
     "build:go:x64": "node scripts/build-go.mjs --arch x64",
@@ -25,19 +26,16 @@
     "dist": "npm run typecheck && electron-forge make",
     "dist:mac": "npm run dist -- --platform=darwin --arch=arm64",
     "dist:mac:arm64": "npm run dist -- --platform=darwin --arch=arm64",
-    "dist:mac:x64": "npm run dist -- --platform=darwin --arch=x64",
     "dist:win": "npm run dist -- --platform=win32 --arch=x64",
     "dist:linux": "npm run dist -- --platform=linux --arch=x64",
     "smoke:package": "node tests/smoke/smoke-package.mjs",
     "smoke:electron": "node tests/smoke/smoke-electron.mjs",
-    "smoke:video": "node tests/smoke/smoke-video.mjs --file",
+    "smoke:video": "npm run build:media && node tests/smoke/smoke-video.mjs --file",
     "postinstall": "node node_modules/electron/install.js",
     "build:icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
-    "electron-squirrel-startup": "1.0.1",
-    "ffmpeg-static": "5.3.0",
-    "ffprobe-static": "3.1.0"
+    "electron-squirrel-startup": "1.0.1"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.1.2",
@@ -48,6 +46,7 @@
     "@electron-forge/maker-zip": "8.1.2",
     "@electron-forge/plugin-vite": "8.1.2",
     "@electron-forge/shared-types": "8.1.2",
+    "@electron/asar": "4.3.4",
     "@fortawesome/fontawesome-svg-core": "7.3.1",
     "@fortawesome/free-solid-svg-icons": "7.3.1",
     "@fortawesome/vue-fontawesome": "3.3.3",
@@ -79,7 +78,6 @@
     "node": ">=24.20.0 <25"
   },
   "allowScripts": {
-    "ffmpeg-static@5.3.0": true,
     "electron-winstaller@5.4.4": true,
     "fs-xattr@0.3.1": true,
     "macos-alias@0.2.12": true,

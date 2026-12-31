@@ -2,8 +2,11 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
+import { prepareWindowsMedia } from './windows-media.mjs'
+import { assertMediaTarget } from './media-tools.mjs'
 
 export function assertNativeTarget(platform, arch) {
+  assertMediaTarget(platform, arch)
   if (platform !== process.platform || arch !== process.arch) {
     throw new Error(`Build ${platform}/${arch} on a matching native runner. Go/libvips and the installed ffmpeg must match the target (host: ${process.platform}/${process.arch}).`)
   }
@@ -88,13 +91,34 @@ function copyImageModules(output) {
 
 export async function prepareResources(platform, arch) {
   assertNativeTarget(platform, arch)
-  execFileSync(process.execPath, ['scripts/build-go.mjs', '--arch', arch], { stdio: 'inherit' })
+  execFileSync(process.execPath, ['scripts/build-go.mjs', '--arch', arch, '--release'], { stdio: 'inherit' })
   const output = resolve('.forge-resources/bin')
   rmSync(output, { recursive: true, force: true })
   mkdirSync(output, { recursive: true })
   const name = platform === 'win32' ? 'picpress.exe' : 'picpress'
   const binary = resolve('sidecar-bin', name)
   cpSync(binary, join(output, name))
+  await prepareMedia(output)
   const modules = platform === 'linux' ? [] : copyImageModules(output)
   if (platform === 'win32') await copyWindowsLibraries([binary, ...modules], output)
+}
+
+async function prepareMedia(output) {
+  if (process.platform === 'win32') return prepareWindowsMedia(output)
+  const target = process.platform === 'darwin' ? 'mac' : 'linux'
+  execFileSync('bash', ['scripts/build-ffmpeg-' + target + '.sh', output], { stdio: 'inherit' })
+}
+
+// Use the same verified inputs for development and releases.
+export async function prepareDevelopmentMedia() {
+  assertNativeTarget(process.platform, process.arch)
+  const output = resolve('sidecar-bin/media')
+  rmSync(output, { recursive: true, force: true })
+  await prepareMedia(output)
+  if (process.platform === 'darwin') {
+    const libs = join(output, 'fflib')
+    for (const path of [...readdirSync(libs).map(file => join(libs, file)), join(output, 'ffmpeg'), join(output, 'ffprobe')]) {
+      execFileSync('codesign', ['--force', '--sign', '-', path])
+    }
+  }
 }

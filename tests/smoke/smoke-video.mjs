@@ -1,4 +1,5 @@
 // Real Electron + sidecar + ffmpeg integration. Does not require a packaged app.
+import { developmentMediaTools, packagedMediaTools } from '../../shared/media-tools.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, open, readFile, readdir, rm, stat } from 'node:fs/promises'
@@ -11,10 +12,14 @@ import { _electron as electron, expect } from '@playwright/test'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const scratch = await mkdtemp(join(tmpdir(), 'picpress-video-smoke-'))
-const ffmpeg = join(root, 'node_modules/ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
-const ffprobe = join(root, 'node_modules/ffprobe-static/bin', process.platform, process.arch, process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe')
+const packageArg = process.argv.indexOf('--package-dir')
+const packageDir = packageArg < 0 ? null : resolve(process.argv[packageArg + 1])
+const mac = process.platform === 'darwin'
+const { ffmpeg, ffprobe } = packageDir
+  ? packagedMediaTools(join(packageDir, mac ? 'PicPress Media.app/Contents/Resources' : 'resources'))
+  : developmentMediaTools(root)
 const fixture = join(scratch, 'clip.mp4')
-const saved = join(scratch, 'saved.mp4')
+const saved = join(scratch, 'saved.mov')
 const probe = file => JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-show_streams', '-of', 'json', file], { encoding: 'utf8' }))
 const fileMode = process.argv.includes('--file')
 const define = { MAIN_WINDOW_VITE_DEV_SERVER_URL: fileMode ? 'undefined' : JSON.stringify('http://127.0.0.1:5189'), MAIN_WINDOW_VITE_NAME: JSON.stringify('main_window') }
@@ -23,12 +28,20 @@ let server
 let port
 try {
   execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=60', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '8', '-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'aac', '-movflags', '+faststart', fixture], { timeout: 30000 })
-  await build({ configFile: join(root, 'config/vite.main.config.ts'), define, build: { outDir: join(root, '.vite/build'), emptyOutDir: false } })
-  await build({ configFile: join(root, 'config/vite.preload.config.ts'), build: { outDir: join(root, '.vite/build'), emptyOutDir: false, lib: { entry: join(root, 'electron/preload/index.ts'), formats: ['cjs'], fileName: () => 'preload.cjs' } } })
-  if (fileMode) await build({ configFile: join(root, 'config/vite.renderer.config.ts') })
-  if (!fileMode) server = await createServer({ configFile: join(root, 'config/vite.renderer.config.ts'), server: { host: '127.0.0.1', port: 5189, strictPort: true } })
-  await server?.listen()
-  app = await electron.launch({ args: [root, `--user-data-dir=${join(scratch, 'profile')}`], timeout: 30000 })
+  if (!packageDir) {
+    await build({ configFile: join(root, 'config/vite.main.config.ts'), define, build: { outDir: join(root, '.vite/build'), emptyOutDir: false } })
+    await build({ configFile: join(root, 'config/vite.preload.config.ts'), build: { outDir: join(root, '.vite/build'), emptyOutDir: false, lib: { entry: join(root, 'electron/preload/index.ts'), formats: ['cjs'], fileName: () => 'preload.cjs' } } })
+    if (fileMode) await build({ configFile: join(root, 'config/vite.renderer.config.ts') })
+    if (!fileMode) server = await createServer({ configFile: join(root, 'config/vite.renderer.config.ts'), server: { host: '127.0.0.1', port: 5189, strictPort: true } })
+    await server?.listen()
+  }
+  const profile = `--user-data-dir=${join(scratch, 'profile')}`
+  const launch = packageDir ? {
+    executablePath: join(packageDir, mac ? 'PicPress Media.app/Contents/MacOS/picpress-media'
+      : process.platform === 'win32' ? 'picpress-media.exe' : 'picpress-media'),
+    args: [profile],
+  } : { args: [root, profile] }
+  app = await electron.launch({ ...launch, timeout: 30000 })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await page.evaluate(() => { localStorage.setItem('language', 'en') })
@@ -47,6 +60,7 @@ try {
   await page.getByLabel('Video average bitrate (Mbps)', { exact: true }).fill('0.5')
   await page.getByLabel('Output resolution', { exact: true }).selectOption('480')
   await page.getByLabel('Output frame rate', { exact: true }).selectOption('24')
+  await page.getByLabel('Output format', { exact: true }).selectOption('mov')
   await page.getByLabel('Encoding speed', { exact: true }).selectOption('fast')
   await page.getByRole('button', { name: 'Compress video', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Save video', exact: true })).toBeEnabled({ timeout: 30000 })
@@ -63,8 +77,9 @@ try {
   assert.equal(encoded.avg_frame_rate, '24/1')
   assert.ok(encoded.width <= 854 && encoded.height <= 480)
   const savedBefore = await readFile(saved)
+  assert.equal(savedBefore.toString('ascii', 4, 12), 'ftypqt  ', 'Saved MOV must use the QuickTime container')
 
-  const cancelledSave = join(scratch, 'cancelled-save.mp4')
+  const cancelledSave = join(scratch, 'cancelled-save.mov')
   await app.evaluate(({ dialog }, destination) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: destination })
     globalThis.originalVideoFetch = globalThis.fetch

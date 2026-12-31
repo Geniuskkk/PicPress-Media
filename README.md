@@ -37,7 +37,7 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 | 📐 单图处理 | 自由裁剪 / 比例锁定（1:1 · 4:3 · 16:9 · 9:16）/ 自定义像素尺寸 |
 | 📦 批量图片 | 多图上传，统一压缩参数后批量导出 ZIP |
 | 📉 图片压缩 | 质量滑块 + 目标体积（KB）控制，自动降低质量以满足大小限制 |
-| 🎬 单视频压缩 | 单文件最大 10 GB；质量、目标体积、视频码率三种模式；支持分辨率、帧率、音轨及 MP4 / WebM 输出 |
+| 🎬 单视频压缩 | 单文件最大 10 GB；质量、目标体积、视频码率三种模式；支持分辨率、帧率、音轨及 MP4 / MOV / WebM 输出 |
 | 🔄 格式转换 | 图片支持 JPG · PNG · WebP · AVIF |
 | ↻ 旋转 / 翻转 | 单图支持顺 / 逆时针 90° 旋转、水平 / 垂直翻转；裁剪与变换由前端按原图分辨率导出，所见即所得 |
 | 🌙 深色模式 | 跟随系统或手动选择浅色、深色，偏好持久化 |
@@ -89,7 +89,7 @@ PicPress Media 是一款开源的跨平台桌面应用，基于 **Electron + Vue
 - **目标体积模式**：按 MB 设置上限；编码后校验实际大小，最多再尝试两次。仍未达到时会明确提示，结果仍可保存；不会自动降低分辨率或帧率。
 - **码率模式**：设置 0.1–100 Mbps 的视频平均码率，预计体积包含所选音频码率，实际大小可能不同。
 - **画面与音频**：保留原始尺寸或按比例缩小至预设/自定义尺寸；保留原始帧率或降至 24/25/30/50/60 fps；保留一条音轨或静音，音频码率可自动选择或手动设置。
-- **输出**：MP4 使用 H.264/AAC，WebM 使用 VP9/Opus；支持快速、标准和较慢编码。常见 PQ/HLG HDR 会转换为 SDR；不支持的 HDR（包括 Dolby Vision）会阻止处理并提示。
+- **输出**：MP4 和 MOV 使用 H.264/AAC，WebM 使用 VP9/Opus；支持快速、标准和较慢编码。常见 PQ/HLG HDR 会转换为 SDR；不支持的 HDR（包括 Dolby Vision）会阻止处理并提示。
 
 压缩时可以切换应用页面，或最小化/隐藏窗口；进度、参数及结果保留在当前会话。保存时使用系统对话框，可取消；重新处理失败或取消时保留上一份成功结果。字幕和未选音轨不会保留。部分源格式无法预览时仍可尝试压缩。
 
@@ -190,9 +190,11 @@ Content-Type: multipart/form-data
 - Go 1.27.2+
 - Node.js 24 LTS (24.20+)
 - libvips（macOS: `brew install vips`，Ubuntu: `apt install libvips-dev`）
-- macOS 打包额外需要 `dylibbundler`（`brew install dylibbundler`）
+- macOS 开发和打包需要 Xcode 命令行工具，并执行 `brew install dylibbundler x264 libvpx opus dav1d zimg zvbi xz gettext libpng`。
 
-> ffmpeg 由 `ffmpeg-static` npm 包在开发时自动提供，打包时内置进安装包，无需手动安装。
+- Linux 构建依赖请参见 [Ubuntu 和 Fedora 安装命令](.github/actions/ffmpeg-linux/action.yml)。Windows 需要系统自带的 `curl.exe`、`tar.exe` 和 [UCRT64 依赖](.github/workflows/release.yml)。
+
+开发与打包使用相同来源的 FFmpeg 和 FFprobe。macOS、Linux 从 [FFmpeg 上游源码](https://ffmpeg.org/releases/) 编译，Windows 使用 [gyan.dev 的 x64 构建](https://www.gyan.dev/ffmpeg/builds/)。下载时校验仓库中固定的 SHA-256。首次准备工具需要联网，安装后的应用可离线使用。
 
 ```bash
 git clone https://github.com/Geniuskkk/PicPress-Media.git
@@ -200,6 +202,9 @@ cd PicPress-Media
 
 # 安装 Node 依赖
 npm ci
+
+# 单独运行 Go 视频测试前准备工具，开发启动和打包时会自动准备
+npm run build:media
 
 # 编译 Go sidecar（产物在 sidecar-bin/picpress）
 npm run build:go
@@ -219,7 +224,7 @@ npm run dist:win    # Windows Squirrel
 npm run dist:linux  # DEB + RPM
 ```
 
-> 注意：macOS 和 Windows 安装包必须分别在对应系统上构建（CGO 依赖 libvips 不支持交叉编译）。当前 CI 发布的 macOS 安装包为 Apple Silicon arm64 构建，Intel Mac 需要在 Intel 构建机上生成 x64 安装包。macOS 发布包还需要 `dylibbundler` 把 libvips 的动态库依赖一起打进 app。CI 构建使用 GitHub Actions 的多平台独立 jobs。
+> 注意：macOS 和 Windows 安装包必须分别在对应系统上构建（CGO 依赖 libvips 不支持交叉编译）。支持 macOS arm64、Windows x64 和 Linux x64。Forge 在制作安装包前会检查工具架构、版本和重复文件，并实际测试转码与 HDR 转换。
 
 ### Forge 开发与验证
 
@@ -279,7 +284,7 @@ For version-specific changes, see [Release notes](release-notes/README.md).
 | 📐 Single Image | Free crop, aspect ratio lock, custom output size |
 | 📦 Batch Images | Compress multiple images with shared settings, download as ZIP |
 | 📉 Image Compression | Quality slider plus target size in KB |
-| 🎬 Single Video Compression | Up to 10 GB per file; quality, target size or video bitrate modes, resolution, frame rate, audio tracks, and MP4 / WebM output |
+| 🎬 Single Video Compression | Up to 10 GB per file; quality, target size or video bitrate modes, resolution, frame rate, audio tracks, and MP4 / MOV / WebM output |
 | 🔄 Format Convert | JPG / PNG / WebP / AVIF for images |
 | ↻ Rotate / Flip | 90° clockwise/counter-clockwise rotation plus horizontal/vertical flip; crop and transforms are exported by the frontend at source resolution for WYSIWYG results |
 | 🌙 Dark Mode | Follow the system or save a light or dark appearance |
@@ -330,7 +335,7 @@ Choose or drop one video up to 10 GB (1 GB = 1,000,000,000 bytes), then adjust t
 - **Target size**: enter a limit in decimal MB. Actual output size is checked, with up to two additional attempts. An unmet target is clearly marked and remains savable; resolution and frame rate are never reduced automatically.
 - **Video bitrate**: set an average video bitrate from 0.1–100 Mbps. The estimate includes audio; actual file size may vary.
 - **Picture and audio**: keep the source dimensions or downscale proportionally to a preset/custom size; keep the original frame rate or reduce it to 24/25/30/50/60 fps; retain one audio track or mute it, with automatic or manual audio bitrate.
-- **Output**: MP4 uses H.264/AAC and WebM uses VP9/Opus. Choose fast, standard or slow encoding. Common PQ/HLG HDR is converted to SDR; unsupported HDR, including Dolby Vision, blocks processing with an explanation.
+- **Output**: MP4 and MOV use H.264/AAC and WebM uses VP9/Opus. Choose fast, standard or slow encoding. Common PQ/HLG HDR is converted to SDR; unsupported HDR, including Dolby Vision, blocks processing with an explanation.
 
 Tasks continue while navigating within the app or minimizing/hiding its window. Progress, settings and results remain available during the session. Export uses the system save dialog and can be canceled. Failed or canceled reruns preserve the previous successful result. Subtitles and unselected audio tracks are dropped. An unavailable source preview does not prevent compression.
 
@@ -411,15 +416,18 @@ The legacy `POST /api/video/process` still accepts multipart `file`, `format`, `
 - Go 1.27.2+
 - Node.js 24 LTS (24.20+)
 - libvips (macOS: `brew install vips`, Ubuntu: `apt install libvips-dev`)
-- `dylibbundler` for macOS packaging (`brew install dylibbundler`)
+- macOS development and packaging require Xcode Command Line Tools and `brew install dylibbundler x264 libvpx opus dav1d zimg zvbi xz gettext libpng`.
 
-> ffmpeg is provided automatically via `ffmpeg-static` in development and bundled into the installer for production.
+- On Linux, install the [Ubuntu or Fedora build dependencies](.github/actions/ffmpeg-linux/action.yml). Windows needs the system `curl.exe` and `tar.exe` plus [UCRT64 dependencies](.github/workflows/release.yml).
+
+Development and packaging use the same FFmpeg and FFprobe sources. macOS and Linux compile [upstream FFmpeg](https://ffmpeg.org/releases/). Windows downloads the [gyan.dev x64 build](https://www.gyan.dev/ffmpeg/builds/). The build checks downloads against pinned SHA-256 digests. Initial setup needs network access. Installed applications work offline.
 
 ```bash
 git clone https://github.com/Geniuskkk/PicPress-Media.git
 cd PicPress-Media
 
 npm ci
+npm run build:media # before standalone Go video tests. Dev and package handle this automatically
 npm run build:go   # compile Go sidecar → sidecar-bin/picpress
 npm run dev        # Forge builds the sidecar and launches Electron with HMR
 npm run dist       # package for the current platform
@@ -433,7 +441,7 @@ npm run dist:win    # Windows Squirrel
 npm run dist:linux  # DEB + RPM
 ```
 
-> macOS and Windows packages must be built on their respective OS due to CGO (libvips). The current CI release publishes an Apple Silicon arm64 macOS build, and Intel Macs require a separate x64 build on an Intel runner. macOS release builds also need `dylibbundler` to bundle libvips dylibs into the app. CI uses GitHub Actions with separate jobs per platform.
+> macOS and Windows packages must be built on their respective OS due to CGO (libvips). Supported targets are macOS arm64, Windows x64 and Linux x64. Before making installers, Forge checks tool architectures, versions and duplicates, then tests encoding and HDR conversion.
 
 ### Development and tests
 

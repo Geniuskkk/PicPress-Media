@@ -1,10 +1,12 @@
+import { packagedMediaTools } from '../../shared/media-tools.mjs'
+import { verifyMediaTools } from '../../scripts/media-tools.mjs'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const packageDir = resolve(process.argv[2] ?? `out/PicPress Media-${process.platform}-${process.arch}`)
@@ -12,12 +14,20 @@ const resources = process.platform === 'darwin'
   ? join(packageDir, 'PicPress Media.app/Contents/Resources') : join(packageDir, 'resources')
 const ext = process.platform === 'win32' ? '.exe' : ''
 const sidecar = join(resources, 'bin', `picpress${ext}`)
-const modules = join(resources, 'app.asar.unpacked/node_modules')
-const ffmpeg = join(modules, 'ffmpeg-static', `ffmpeg${ext}`)
-const ffprobe = join(modules, 'ffprobe-static/bin', process.platform, process.arch, `ffprobe${ext}`)
-for (const file of [sidecar, ffmpeg, ffprobe]) assert.ok(existsSync(file), `Missing packaged executable: ${file}`)
-execFileSync(ffmpeg, ['-version'])
-execFileSync(ffprobe, ['-version'])
+const { ffmpeg, ffprobe } = packagedMediaTools(resources)
+assert.ok(existsSync(sidecar), 'Missing packaged sidecar')
+verifyMediaTools(resources, process.platform, process.arch)
+// Snapshot the previous verified macOS release's supported inputs. No external
+// binary is needed to verify that a new build still covers these codecs.
+if (process.platform === 'darwin') {
+  const baseline = JSON.parse(readFileSync(new URL('./fixtures/macos-inputs.json', import.meta.url), 'utf8'))
+  for (const [option, original] of Object.entries(baseline)) {
+    const text = execFileSync(ffmpeg, ['-hide_banner', option], { encoding: 'utf8', timeout: 15000 })
+    const packaged = new Set([...text.matchAll(/^ D\S* +([^=\s]+)/gm)].map(match => match[1]))
+    assert.deepEqual(original.filter(id => !packaged.has(id)), [], 'Lost FFmpeg input support: ' + option)
+    console.log(`Retained ${original.length} reference ${option.slice(1)}`)
+  }
+}
 const reservation = createServer().listen(0, '127.0.0.1')
 await once(reservation, 'listening')
 const { port } = reservation.address()
@@ -60,7 +70,6 @@ try {
     writeFileSync(output, encoded)
     let decoded = output
     if (format === 'avif') {
-      // ffprobe-static's bundled version cannot inspect still AVIF images.
       // Decode with the bundled ffmpeg, then inspect the PNG size.
       assert.equal(encoded.subarray(4, 12).toString(), 'ftypavif')
       decoded = join(scratch, 'decoded-avif.png')
@@ -69,19 +78,40 @@ try {
     const stream = probe(decoded).streams[0]
     assert.equal(stream.width, 48); assert.equal(stream.height, 32)
   }
-  const video = join(scratch, 'input.mp4')
-  run(['-f', 'lavfi', '-i', 'testsrc2=size=96x64:rate=10', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video])
-  for (const format of ['mp4', 'webm']) {
+  async function transcode(video, format, mime) {
     const form = new FormData()
-    form.set('file', new Blob([readFileSync(video)], { type: 'video/mp4' }), 'input.mp4')
+    form.set('file', new Blob([readFileSync(video)], { type: mime }), basename(video))
     form.set('format', format)
     const response = await fetch(`${base}/api/video/process`, { method: 'POST', body: form, signal: AbortSignal.timeout(30000) })
-    assert.equal(response.status, 200, await response.clone().text())
+    if (!response.ok) throw new Error(await response.text())
+    assert.equal(response.headers.get('content-type'), format === 'mov' ? 'video/quicktime' : 'video/' + format)
     const output = join(scratch, `output.${format}`)
     writeFileSync(output, Buffer.from(await response.arrayBuffer()))
-    assert.equal(probe(output).streams[0].codec_name, format === 'mp4' ? 'h264' : 'vp9')
+    return probe(output).streams
   }
-  console.log('Packaged health, PNG/JPG/WebP/AVIF resize, MP4 and WebM encoding passed.')
+
+  for (const [format, transfer] of [['mp4', 'smpte2084'], ['mov', 'smpte2084'], ['webm', 'arib-std-b67']]) {
+    const video = join(scratch, 'input.mkv')
+    run(['-f', 'lavfi', '-i', 'testsrc2=size=96x64:rate=10', '-f', 'lavfi', '-i', 'sine=sample_rate=48000',
+      '-t', '0.5', '-c:v', 'ffv1', '-vf', `format=yuv420p10le,setparams=color_primaries=bt2020:colorspace=bt2020nc:color_trc=${transfer}`,
+      '-c:a', 'aac', video])
+    assert.equal(probe(video).streams[0].color_transfer, transfer)
+    const [picture, sound] = await transcode(video, format, 'video/x-matroska')
+    assert.equal(picture.codec_name, format === 'webm' ? 'vp9' : 'h264')
+    assert.equal(picture.color_transfer, 'bt709')
+    assert.equal(picture.color_primaries, 'bt709')
+    assert.equal(sound.codec_name, format === 'webm' ? 'opus' : 'aac')
+  }
+  // Decode the VP9/Opus output and a HEVC clip from an independent encoder.
+  const [picture, sound] = await transcode(join(scratch, 'output.webm'), 'mp4', 'video/webm')
+  assert.equal(picture.codec_name, 'h264')
+  assert.equal(sound.codec_name, 'aac')
+  // Synthetic 128x96 testsrc2 encoded with libx265. The app only needs a decoder.
+  const hevc = resolve('tests/smoke/fixtures/hevc.mp4')
+  assert.equal(probe(hevc).streams[0].codec_name, 'hevc')
+  assert.equal((await transcode(hevc, 'mov', 'video/mp4'))[0].codec_name, 'h264')
+  assert.equal(readFileSync(join(scratch, 'output.mov')).toString('ascii', 4, 12), 'ftypqt  ')
+  console.log('Packaged health, PNG/JPG/WebP/AVIF resize, PQ/HLG to SDR, MP4/MOV with AAC and WebM/Opus encoding passed.')
 } finally {
   if (child.exitCode === null && child.signalCode === null) {
     const exited = once(child, 'exit')

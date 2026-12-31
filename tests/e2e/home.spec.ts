@@ -31,3 +31,12 @@ test('pasting an image on the home page opens the editor without focusing the dr
   })
   await expect(page.getByRole('button', { name: '立即处理' })).toBeEnabled()
 })
+
+test('header links cannot be dragged out as file URLs and still navigate', async ({ page }) => {
+  await page.goto('/')
+  const links = page.locator('nav a')
+  expect(await links.count()).toBeGreaterThanOrEqual(4)
+  expect(await links.evaluateAll(nodes => nodes.some(node => (node as HTMLAnchorElement).draggable))).toBe(false)
+  await page.getByRole('link', { name: '批量处理', exact: true }).click()
+  await expect(page).toHaveURL(/#\/batch$/)
+})

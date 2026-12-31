@@ -10,7 +10,7 @@ function storedSettings(): VideoParams {
   try {
     const value = JSON.parse(localStorage.getItem('video.settings') ?? '{}') as Partial<VideoParams>
     if (value.mode === 'quality' || value.mode === 'size' || value.mode === 'bitrate') defaults.mode = value.mode
-    if (value.format === 'mp4' || value.format === 'webm') defaults.format = value.format
+    if (value.format === 'mp4' || value.format === 'mov' || value.format === 'webm') defaults.format = value.format
     if (value.speed === 'fast' || value.speed === 'standard' || value.speed === 'slow') defaults.speed = value.speed
     for (const key of ['quality', 'maxSizeMB', 'bitrateMbps', 'audioBitrateK'] as const) if (typeof value[key] === 'number' && Number.isFinite(value[key])) defaults[key] = value[key]!
     if (typeof value.mute === 'boolean') defaults.mute = value.mute

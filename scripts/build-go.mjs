@@ -43,7 +43,8 @@ if (goArch) {
 }
 
 try {
-  execFileSync('go', ['build', '-o', outputPath, '.'], {
+  const flags = argv.includes('--release') ? ['-trimpath', '-ldflags=-s -w'] : []
+  execFileSync('go', ['build', ...flags, '-o', outputPath, '.'], {
     cwd: projectRoot,
     stdio: 'inherit',
     env,

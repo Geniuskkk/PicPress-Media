@@ -13,8 +13,8 @@ const projectRoot = app.isPackaged ? process.resourcesPath : resolve(__dirname, 
 function getAppIcon(): Electron.NativeImage {
   if (app.isPackaged) {
     if (process.platform === 'win32') return nativeImage.createFromPath(join(projectRoot, 'icon.ico'))
-    if (process.platform === 'linux') return nativeImage.createFromPath(join(projectRoot, 'icons', '512x512.png'))
-    return nativeImage.createFromPath(join(projectRoot, 'icons', '1024x1024.png'))
+    if (process.platform === 'linux') return nativeImage.createFromPath(join(projectRoot, '512x512.png'))
+    return nativeImage.createFromPath(join(projectRoot, '1024x1024.png'))
   }
   // nativeImage supports PNG across platforms; ICNS is only a packaging asset.
   return nativeImage.createFromPath(join(projectRoot, 'build', 'icons', '1024x1024.png'))

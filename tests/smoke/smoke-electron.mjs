@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, expect } from '@playwright/test'
+import { packagedMediaTools } from '../../shared/media-tools.mjs'
 
 const packageDir = resolve(process.argv[2] ?? `out/PicPress Media-${process.platform}-${process.arch}`)
 const executablePath = process.platform === 'darwin'
@@ -48,6 +50,15 @@ try {
   await page.reload()
   await expect(page).toHaveURL(/#\/video/)
   await expect(page.getByText('还没有选择视频', { exact: true })).toBeVisible()
+  // Exercise the paths passed by the packaged main process to the real sidecar.
+  const resources = await application.evaluate(() => process.resourcesPath)
+  const clip = join(profile, 'clip.mp4')
+  execFileSync(packagedMediaTools(resources).ffmpeg, [
+    '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x96:rate=10', '-t', '1', '-c:v', 'libx264', clip,
+  ], { timeout: 15000 })
+  await page.locator('input[accept="video/*"]').setInputFiles(clip)
+  await page.getByRole('button', { name: '开始压缩', exact: true }).click({ timeout: 15000 })
+  await expect(page.getByRole('button', { name: '保存视频', exact: true })).toBeEnabled({ timeout: 15000 })
   if (process.platform === 'darwin') {
     assert.equal(await application.evaluate(({ BrowserWindow }) => {
       const window = BrowserWindow.getAllWindows()[0]
@@ -65,4 +76,4 @@ try {
 }
 await assert.rejects(fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) }),
   'Quitting Electron must stop its sidecar')
-console.log('Packaged Electron startup, preload, image processing, routing, window lifecycle and sidecar shutdown passed.')
+console.log('Packaged Electron startup, preload, image and video processing, routing, window lifecycle and sidecar shutdown passed.')

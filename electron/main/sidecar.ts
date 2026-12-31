@@ -4,8 +4,7 @@ import { spawn, ChildProcess } from 'child_process'
 import { join } from 'path'
 import { createServer } from 'net'
 import { existsSync, chmodSync } from 'fs'
-import ffmpegPath from 'ffmpeg-static'
-import ffprobe from 'ffprobe-static'
+import { developmentMediaTools, packagedMediaTools } from '../../shared/media-tools.mjs'
 
 export const apiToken = randomBytes(32).toString('hex')
 export const controlToken = randomBytes(32).toString('hex')
@@ -55,48 +54,6 @@ function getBinaryPath(): string {
   return join(app.getAppPath(), 'sidecar-bin', name)
 }
 
-/** Absolute path to the bundled ffmpeg binary */
-function getFfmpegPath(): string {
-  if (app.isPackaged) {
-    const ext = process.platform === 'win32' ? '.exe' : ''
-    return join(
-      process.resourcesPath,
-      'app.asar.unpacked',
-      'node_modules',
-      'ffmpeg-static',
-      `ffmpeg${ext}`
-    )
-  }
-  // Dev: use ffmpeg-static from node_modules
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const p = ffmpegPath
-  if (!p) throw new Error('ffmpeg-static returned null')
-  return p
-}
-
-/** Absolute path to the bundled ffprobe binary */
-function getFfprobePath(): string {
-  if (app.isPackaged) {
-    const ext = process.platform === 'win32' ? '.exe' : ''
-    const arch = process.arch === 'arm64' ? 'arm64' : process.arch === 'ia32' ? 'ia32' : 'x64'
-    return join(
-      process.resourcesPath,
-      'app.asar.unpacked',
-      'node_modules',
-      'ffprobe-static',
-      'bin',
-      process.platform,
-      arch,
-      `ffprobe${ext}`
-    )
-  }
-  // Dev: use ffprobe-static from node_modules
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const p = ffprobe.path
-  if (!p) throw new Error('ffprobe-static returned null')
-  return p
-}
-
 /**
  * Start the Go sidecar process.
  * Returns the port it is listening on.
@@ -122,8 +79,9 @@ export async function startSidecar(): Promise<number> {
     }
   }
 
-  const ffmpegPath = getFfmpegPath()
-  const ffprobePath = getFfprobePath()
+  const { ffmpeg, ffprobe } = app.isPackaged
+    ? packagedMediaTools(process.resourcesPath)
+    : developmentMediaTools(app.getAppPath())
 
   // On Windows (packaged), the bundled MinGW64 DLLs live alongside picpress.exe
   // in resources/bin/. Add that directory to PATH so Windows DLL loader finds them.
@@ -134,8 +92,8 @@ export async function startSidecar(): Promise<number> {
     PIC_PRESS_CONTROL_TOKEN: controlToken,
     PIC_PRESS_VIDEO_DIR: join(app.getPath('userData'), 'video-work'),
     PIC_PRESS_UI_ORIGINS: MAIN_WINDOW_VITE_DEV_SERVER_URL ? new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin : 'null',
-    FFMPEG_PATH: ffmpegPath,
-    FFPROBE_PATH: ffprobePath,
+    FFMPEG_PATH: ffmpeg,
+    FFPROBE_PATH: ffprobe,
   }
   if (app.isPackaged && process.platform !== 'linux') {
     spawnEnv.VIPSHOME = join(process.resourcesPath, 'bin')

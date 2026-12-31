@@ -36,7 +36,7 @@ async function openImage(page: Page, exif = false, size = { width: 800, height: 
   await expect(page.getByRole('button', { name: '立即处理' })).toBeEnabled()
 }
 
-async function exportedPixels(page: Page) {
+async function exportedPixels(page: Page, checkEdges = false) {
   let upload: Buffer | null = null
   await page.route('**/api/process', async route => {
     const request = route.request()
@@ -52,6 +52,23 @@ async function exportedPixels(page: Page) {
   await page.getByRole('button', { name: '立即处理' }).click()
   await expect(page.getByText('处理后:', { exact: false })).toBeVisible()
   expect(upload).not.toBeNull()
+  if (checkEdges) {
+    const minimumAlpha = await page.evaluate(async data => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+      let min = 255
+      for (let i = 3; i < pixels.length; i += 4) min = Math.min(min, pixels[i]!)
+      return min
+    }, (upload as Buffer).toString('base64'))
+    expect(minimumAlpha).toBe(255)
+  }
   return samplePixels(page, upload!)
 }
 
@@ -241,4 +258,42 @@ test('custom pixel dimensions resize the crop and retain source pixels after vie
   await expectImageFits(page)
   result = await exportedPixels(page)
   expect([result.width, result.height]).toEqual([100, 100])
+})
+
+for (const corner of ['top-left', 'bottom-right']) {
+  test(`fractional crop at ${corner} keeps every edge pixel opaque`, async ({ page }) => {
+    await openImage(page, false, { width: 3000, height: 1800 })
+    if (corner === 'bottom-right') {
+      await page.getByRole('button', { name: '顺时针 90°', exact: true }).click()
+      await page.getByRole('button', { name: '水平翻转', exact: true }).click()
+    }
+    await page.locator('cropper-selection').evaluate((el, corner) => {
+      const canvas = document.querySelector('cropper-canvas')!.getBoundingClientRect()
+      const image = document.querySelector('cropper-image')!.getBoundingClientRect()
+      const w = image.width * 0.413, h = image.height * 0.427
+      const x = image.left - canvas.left + (corner === 'top-left' ? -0.45 : image.width - w + 0.45)
+      const y = image.top - canvas.top + (corner === 'top-left' ? -0.45 : image.height - h + 0.45)
+      const selection = el as HTMLElement & { $change(x: number, y: number, w: number, h: number): void }
+      selection.$change(x, y, w, h)
+    }, corner)
+    await exportedPixels(page, true)
+  })
+}
+
+test('pixel-aligned crop preserves transparency from the source image', async ({ page }) => {
+  await page.goto('/')
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 161
+    canvas.height = 93
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = 'rgba(255,0,0,0.5)'
+    ctx.fillRect(0, 0, 80, 93)
+    return canvas.toDataURL().split(',')[1]!
+  })
+  await page.locator('input[accept="image/*"]').setInputFiles({
+    name: 'transparent.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  })
+  const result = await exportedPixels(page)
+  expect(result.colors.map(pixel => pixel[3])).toEqual([128, 0, 128, 0])
 })
